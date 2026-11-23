@@ -16,3 +16,4 @@ a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;cursor:po
 .hero-art figcaption{font-size:11px;line-height:1.8;padding-inline:10px}
 @media(max-width:400px){.hero-status{font-size:10.5px}.hero-art figcaption{font-size:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+.footer-contact{margin-top:20px;font-size:12px;line-height:1.8;color:#c8ccd8}.footer-contact a{text-decoration:underline;text-underline-offset:3px}
