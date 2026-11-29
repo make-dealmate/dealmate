@@ -49,7 +49,9 @@ test('Kakao stays unavailable until both server credentials are configured', asy
   for (const options of [{ clientId: '', clientSecret: '' }, { clientId, clientSecret: '' }]) {
     const kakao = createKakaoProvider(options);
     const handler = createAuthHandler({ kakao });
-    assert.deepEqual(await (await handler(new Request(`${origin}/api/auth?action=providers`))).json(), { google: true, kakao: false });
+    const providers = await (await handler(new Request(`${origin}/api/auth?action=providers`))).json();
+    assert.equal(providers.google, true);
+    assert.equal(providers.kakao, false);
     const response = await handler(new Request(`${origin}/api/auth?action=kakao-start`, { method: 'POST',
       headers: { Origin: origin, 'X-Dealmate-Auth': '1', 'Content-Type': 'application/json' }, body: '{}' }));
     assert.equal(response.status, 503);

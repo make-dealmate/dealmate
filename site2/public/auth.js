@@ -4,7 +4,9 @@ const message = document.querySelector('#auth-message');
 const retry = document.querySelector('#auth-retry');
 const logout = document.querySelector('#auth-logout');
 const kakaoButton = document.querySelector('#kakao-signin');
-let providers = { google: true, kakao: false };
+const lineButton = document.querySelector('#line-signin');
+let providers = { google: true, kakao: false, line: false };
+const providerNames = { google: 'Google', kakao: '카카오', line: 'LINE' };
 let currentSession = { user: null };
 let user = null;
 let expiresTimer;
@@ -27,16 +29,37 @@ function updateSession(data) {
   document.querySelector('#auth-signed-out').hidden = Boolean(user);
   document.querySelector('#auth-signed-in').hidden = !user;
   document.querySelector('#auth-title').textContent = user ? '반가워요, 메이트.' : '내 계정으로, Dealmate에.';
-  const providerName = data.provider === 'kakao' ? '카카오' : 'Google';
+  const providerName = providerNames[data.provider] || 'Google';
+  const availableNames = Object.keys(providerNames).filter(key => providers[key]).map(key => providerNames[key]);
   document.querySelector('#auth-description').textContent = user ? `${providerName} 계정으로 로그인되었습니다.`
-    : (providers.kakao ? 'Google 또는 카카오 계정으로 간편하게 로그인하세요.' : 'Google 계정으로 간편하게 로그인하세요.');
+    : (providers.line ? `${availableNames.join(' · ')} 계정으로 간편하게 로그인하세요.`
+      : (providers.kakao ? 'Google 또는 카카오 계정으로 간편하게 로그인하세요.' : 'Google 계정으로 간편하게 로그인하세요.'));
   document.querySelector('#auth-name').textContent = user?.name || (user ? '메이트' : '');
   document.querySelector('#auth-email').textContent = user?.email || '';
   document.querySelector('#auth-email').hidden = !user?.email;
-  document.querySelector('#auth-data-note').textContent = providers.kakao
-    ? 'Google은 이름·이메일, 카카오는 회원 식별값으로 로그인 상태를 확인합니다.\n별도의 회원 명부에는 저장하지 않습니다.'
-    : '이름과 이메일로 로그인 상태를 확인합니다.\n별도의 회원 명부에는 저장하지 않습니다.';
-  document.querySelector('.auth-avatar').textContent = [...(user?.name || 'D')][0];
+  const dataNotes = ['Google은 이름·이메일로 로그인 상태를 확인합니다.'];
+  if (providers.kakao) dataNotes.push('카카오는 회원 식별값으로 로그인 상태를 확인합니다.');
+  if (providers.line) dataNotes.push('LINE은 회원 식별값으로 로그인 상태를 확인하고 이름·프로필 사진을 표시합니다.');
+  dataNotes.push('별도의 회원 명부에는 저장하지 않습니다.');
+  document.querySelector('#auth-data-note').textContent = providers.line ? dataNotes.join('\n')
+    : (providers.kakao ? 'Google은 이름·이메일, 카카오는 회원 식별값으로 로그인 상태를 확인합니다.\n별도의 회원 명부에는 저장하지 않습니다.'
+      : '이름과 이메일로 로그인 상태를 확인합니다.\n별도의 회원 명부에는 저장하지 않습니다.');
+  const avatar = document.querySelector('.auth-avatar');
+  const initial = [...(user?.name || 'D')][0];
+  avatar.textContent = initial;
+  if (user?.picture) {
+    try {
+      const picture = new URL(user.picture);
+      if (picture.protocol === 'https:' && !picture.username && !picture.password) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.referrerPolicy = 'no-referrer';
+        image.addEventListener('error', () => { if (image.parentNode === avatar) avatar.textContent = initial; });
+        image.src = picture.href;
+        avatar.replaceChildren(image);
+      }
+    } catch { /* Keep the initial when the profile URL is unavailable. */ }
+  }
   clearTimeout(expiresTimer);
   if (user && data.expiresAt) {
     expiresTimer = setTimeout(() => {
@@ -112,8 +135,9 @@ function renderGoogleButton() {
 new ResizeObserver(renderGoogleButton).observe(document.querySelector('#google-signin'));
 
 const providersReady = requestAuth('GET', null, '?action=providers').then(data => {
-  providers = { google: true, kakao: data.kakao === true };
+  providers = { google: true, kakao: data.kakao === true, line: data.line === true };
   kakaoButton.hidden = !providers.kakao;
+  lineButton.hidden = !providers.line;
   updateSession(currentSession);
 }).catch(() => {});
 
@@ -136,28 +160,33 @@ async function openAuth() {
       setMessage();
     }
   } catch {
-    setMessage(sessionLoaded && providers.kakao ? 'Google 로그인을 불러오지 못했어요. 카카오 로그인은 이용할 수 있습니다.'
+    const alternatives = ['kakao', 'line'].filter(key => providers[key]).map(key => providerNames[key]);
+    setMessage(sessionLoaded && alternatives.length ? `Google 로그인을 불러오지 못했어요. ${alternatives.join(' · ')} 로그인은 이용할 수 있습니다.`
       : '로그인 연결을 불러오지 못했어요. 잠시 후 새로고침해주세요.', true);
   }
 }
 trigger.addEventListener('click', openAuth);
 
-kakaoButton.addEventListener('click', async () => {
-  if (busy || !providers.kakao) return;
+function connectOAuthButton(button, provider, origin, path) {
+button.addEventListener('click', async () => {
+  if (busy || !providers[provider]) return;
   busy = true;
-  kakaoButton.disabled = true;
-  setMessage('카카오 로그인 화면으로 이동하고 있어요.');
+  button.disabled = true;
+  setMessage(`${providerNames[provider]} 로그인 화면으로 이동하고 있어요.`);
   try {
-    const data = await requestAuth('POST', {}, '?action=kakao-start');
+    const data = await requestAuth('POST', {}, `?action=${provider}-start`);
     const target = new URL(data.redirect);
-    if (target.origin !== 'https://kauth.kakao.com' || target.pathname !== '/oauth/authorize') throw new Error('invalid_redirect');
+    if (target.origin !== origin || target.pathname !== path || target.username || target.password) throw new Error('invalid_redirect');
     window.location.assign(target.href);
   } catch {
     busy = false;
-    kakaoButton.disabled = false;
-    setMessage('카카오 로그인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.', true);
+    button.disabled = false;
+    setMessage(`${providerNames[provider]} 로그인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.`, true);
   }
 });
+}
+connectOAuthButton(kakaoButton, 'kakao', 'https://kauth.kakao.com', '/oauth/authorize');
+connectOAuthButton(lineButton, 'line', 'https://access.line.me', '/oauth2/v2.1/authorize');
 
 document.querySelector('.auth-close').addEventListener('click', () => dialog.close());
 document.querySelector('#auth-continue').addEventListener('click', () => { dialog.close(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -181,11 +210,13 @@ logout.addEventListener('click', async () => {
 
 async function restoreSession() {
   const result = new URLSearchParams(window.location.hash.slice(1)).get('auth');
-  if (['kakao-success', 'kakao-cancelled', 'kakao-error'].includes(result)) {
+  const callback = /^(kakao|line)-(success|cancelled|error)$/.exec(result || '');
+  if (callback) {
+    const providerName = providerNames[callback[1]];
     history.replaceState(null, '', window.location.pathname + window.location.search);
     await openAuth();
-    if (result === 'kakao-cancelled') setMessage('카카오 로그인을 취소했습니다.');
-    else if (result !== 'kakao-success' || !user) setMessage('카카오 로그인을 확인하지 못했어요. 다시 시도해주세요.', true);
+    if (callback[2] === 'cancelled') setMessage(`${providerName} 로그인을 취소했습니다.`);
+    else if (callback[2] !== 'success' || !user || currentSession.provider !== callback[1]) setMessage(`${providerName} 로그인을 확인하지 못했어요. 다시 시도해주세요.`, true);
     else document.querySelector('#auth-continue').focus();
   } else {
     requestAuth().then(updateSession).catch(() => {});

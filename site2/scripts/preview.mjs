@@ -23,7 +23,7 @@ const contentTypes = {
 
 http.createServer(async (request, response) => {
   const route = request.url.split('?')[0];
-  if (['/api/auth', '/api/kakao-callback', '/api/contact'].includes(route)) {
+  if (['/api/auth', '/api/kakao-callback', '/api/line-callback', '/api/contact'].includes(route)) {
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     try {
       const init = { method: request.method, headers: request.headers };
