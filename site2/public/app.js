@@ -27,6 +27,27 @@ document.addEventListener('keydown', event => {
 const desktopMedia = window.matchMedia('(min-width: 801px)');
 desktopMedia.addEventListener('change', event => { if (event.matches) closeMenu(); });
 
+const presentationVideo = document.getElementById('presentation-video');
+let pendingChapter = null;
+presentationVideo.addEventListener('loadedmetadata', () => {
+  if (pendingChapter !== null) {
+    presentationVideo.currentTime = pendingChapter;
+    pendingChapter = null;
+  }
+});
+document.querySelectorAll('.presentation-script [data-start]').forEach(button => {
+  button.addEventListener('click', () => {
+    const start = Number(button.dataset.start);
+    if (presentationVideo.readyState === HTMLMediaElement.HAVE_NOTHING) {
+      pendingChapter = start;
+    } else {
+      presentationVideo.currentTime = start;
+    }
+    presentationVideo.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    presentationVideo.play().catch(() => presentationVideo.focus());
+  });
+});
+
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function selectStep(selectedTab, moveFocus = false) {
   tabs.forEach(tab => {

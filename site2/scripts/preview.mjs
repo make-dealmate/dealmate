@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
@@ -16,10 +17,41 @@ const contentTypes = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8'
 };
+
+// Let the browser seek through the video before the full file has downloaded.
+async function serveVideo(file, request, response) {
+  const { size } = await stat(file);
+  const headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' };
+  let start = 0;
+  let end = size - 1;
+  const range = request.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (match && (match[1] || match[2])) {
+      start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+      if (match[1] && match[2]) end = Math.min(end, Number(match[2]));
+    } else {
+      start = size;
+    }
+    if (start > end) {
+      response.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` }).end();
+      return;
+    }
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  response.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': end - start + 1 });
+  if (request.method === 'HEAD') return response.end();
+  const stream = createReadStream(file, { start, end });
+  response.on('close', () => stream.destroy());
+  stream.on('error', error => response.destroy(error)).pipe(response);
+}
 
 http.createServer(async (request, response) => {
   const route = request.url.split('?')[0];
@@ -51,6 +83,10 @@ http.createServer(async (request, response) => {
     const file = resolve(publicDirectory, '.' + (pathname === '/' ? '/index.html' : pathname));
     if (!file.startsWith(publicDirectory + sep)) {
       response.writeHead(403).end('Forbidden');
+      return;
+    }
+    if (extname(file) === '.mp4') {
+      await serveVideo(file, request, response);
       return;
     }
     const contents = await readFile(file);

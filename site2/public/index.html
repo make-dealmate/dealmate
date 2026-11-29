@@ -10,6 +10,7 @@
   <!-- SEARCH_METADATA: generated from this page by scripts/build.mjs -->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/presentation.css">
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/contact.css">
   <link rel="stylesheet" href="/analytics.css">
@@ -62,7 +63,10 @@
         <p class="eyebrow"><span class="tiny-square" aria-hidden="true"></span> YOUR NEXT BUY, WITH A MATE.</p>
         <h1 id="hero-title">중고 구매에도,<br><span class="blue-text">내 편</span>이<br class="hero-break"> 필요하니까<span class="title-period">.</span></h1>
         <p class="hero-description" id="service-definition">Dealmate(딜메이트)는 중고 매물 비교와 판매자에게 물어볼 질문 정리를 돕는 AI 구매 도우미를 구상하는 프로젝트입니다.</p>
-        <a class="button" href="#journey">Dealmate의 구상 살펴보기 <span><svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></span></a>
+        <div class="hero-actions">
+          <a class="button" href="#journey">Dealmate의 구상 살펴보기 <span><svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></span></a>
+          <a class="presentation-link" href="#presentation">1분 발표 보기</a>
+        </div>
         <p class="hero-status"><span aria-hidden="true"></span>아이디어 구체화 단계 · 현재 정식 서비스 이용 불가</p>
       </div>
       <figure class="hero-art">
@@ -99,6 +103,51 @@
     </section>
 
     <div class="chapter-strip"><div class="container"><span>좋은 선택을 향한, 작은 정리.</span><span class="strip-words">COMPARE <i>↗</i> ASK <i>↗</i> DECIDE</span></div></div>
+
+    <section id="presentation" class="section container presentation" aria-labelledby="presentation-title">
+      <header class="presentation-heading">
+        <p class="eyebrow">딜메이트 1분 발표</p>
+        <h2 id="presentation-title">어느 매물이 더 나을까?</h2>
+        <p>딜메이트는 중고 매물을 비교하고 판매자에게 물어볼 질문을 정리하는 도우미를 준비하고 있어요.</p>
+      </header>
+      <figure class="presentation-player">
+        <video id="presentation-video" width="1080" height="1920" controls playsinline preload="none" poster="/media/dealmate-1min-poster.jpg" aria-labelledby="presentation-title">
+          <source src="/media/dealmate-1min.mp4" type="video/mp4">
+          <track kind="captions" src="/media/dealmate-1min.ko.vtt" srclang="ko" label="한국어">
+          <a href="/media/dealmate-1min.mp4">1분 영상 열기</a>
+        </video>
+        <figcaption>영상 속 카메라는 구매 상황을 설명하기 위한 예시입니다.</figcaption>
+      </figure>
+      <div class="presentation-script">
+        <h3>발표 대본</h3>
+        <ol>
+          <li>
+            <button type="button" data-start="0" aria-controls="presentation-video" aria-label="0초부터 재생">0–10초</button>
+            <div><h4>같은 모델의 카메라 두 대</h4><p>중고 카메라를 사려고 같은 모델 두 개를 골랐어요. 사진만 봐서는 어떤 쪽이 더 나을까요?</p></div>
+          </li>
+          <li>
+            <button type="button" data-start="10" aria-controls="presentation-video" aria-label="10초부터 재생">10–20초</button>
+            <div><h4>배터리와 손목 끈</h4><p>하나는 가격이 낮고, 다른 하나에는 여분 배터리와 손목 끈이 있어요. 내가 쓸 구성품도 따져 봐야겠죠.</p></div>
+          </li>
+          <li>
+            <button type="button" data-start="20" aria-controls="presentation-video" aria-label="20초부터 재생">20–30초</button>
+            <div><h4>상태와 구성품을 적은 비교표</h4><p>딜메이트는 중고 매물을 비교하고 판매자에게 물어볼 질문을 정리하는 도우미를 준비하고 있어요.</p></div>
+          </li>
+          <li>
+            <button type="button" data-start="30" aria-controls="presentation-video" aria-label="30초부터 재생">30–40초</button>
+            <div><h4>판매자에게 물어볼 질문</h4><p>사진에 보이는 배터리도 포함인가요? 한 번 충전하면 얼마나 쓸 수 있나요? 이렇게 질문을 좁혀 봐요.</p></div>
+          </li>
+          <li>
+            <button type="button" data-start="40" aria-controls="presentation-video" aria-label="40초부터 재생">40–50초</button>
+            <div><h4>딜메이트의 현재 단계</h4><p>지금은 아이디어를 다듬고 있어요. 어떤 정보가 있어야 안심하고 고를 수 있는지 듣고 싶어요.</p></div>
+          </li>
+          <li>
+            <button type="button" data-start="50" aria-controls="presentation-video" aria-label="50초부터 재생">50–60초</button>
+            <div><h4>홈페이지와 의견 요청</h4><p>최근에 중고 물건을 고르면서 망설였던 순간이 있나요? 딜메이트 홈페이지에서 구매 고민을 들려주세요.</p></div>
+          </li>
+        </ol>
+      </div>
+    </section>
 
     <section class="section container why-section" id="why" aria-labelledby="why-title">
       <div class="section-heading"><p class="eyebrow">01 — THE PROBLEM</p><h2 id="why-title">마음에 드는 매물은 찾았는데,<br>결정은 왜 이렇게 어려울까요?</h2></div>
@@ -190,7 +239,7 @@
       <h2 id="source-title">이 소개는 어떤 내용을 바탕으로 하나요?</h2>
       <p>Dealmate가 직접 정리한 <a href="#approach">서비스 구상</a>과 <a href="#journey">이용 흐름</a>을 소개합니다. 설명과 그림은 준비 중인 계획이며, 실제 매물이나 고객 검증 결과를 나타내지 않습니다.</p>
       <p>홈페이지의 구현·변경 기록은 <a id="source-repository" href="https://github.com/make-dealmate/dealmate">Dealmate 공개 저장소</a>에서 확인할 수 있습니다.</p>
-      <p class="content-byline">작성·관리: <span id="content-author">Dealmate</span> · 내용 갱신: <time id="content-updated" datetime="2026-11-29">2026년 11월 29일</time></p>
+      <p class="content-byline">작성·관리: <span id="content-author">Dealmate</span> · 내용 갱신: <time id="content-updated" datetime="2026-11-30">2026년 11월 30일</time></p>
     </section>
   </main>
   <footer class="site-footer"><div class="container"><div class="footer-top"><a class="logo" href="#top" aria-label="Dealmate 처음으로"><img src="/favicon.svg" width="34" height="34" alt=""><span>dealmate.</span></a><p>중고 구매에도, 내 편이 필요하니까.</p><a class="top-link" href="#top">맨 위로 <svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></a></div><p class="footer-contact">문의: <a href="mailto:makedealmate@gmail.com">makedealmate@gmail.com</a></p>
