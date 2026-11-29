@@ -23,9 +23,10 @@ test('one canonical is shared by sitemap, OG and site identities', async () => {
   }
 });
 
-test('all five structured FAQs match the visible questions and answers', () => {
+test('all six structured FAQs match the visible questions and answers', () => {
   const faqs = graph.find(x => x['@type'] === 'FAQPage').mainEntity;
-  assert.equal(faqs.length, 5);
+  assert.equal(faqs.length, 6);
+  assert.ok(faqs.some(item => item.name === '중고 물건을 구매하기 전에 판매자에게 확인할 질문을 정리해 주는 도구가 있나요?'));
   for (const item of faqs) {
     assert.equal(item['@type'], 'Question');
     assert.ok(html.includes(`<summary>${item.name}<span aria-hidden="true">+</span></summary><p>${item.acceptedAnswer.text}</p>`));

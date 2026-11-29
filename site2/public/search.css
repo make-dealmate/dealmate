@@ -4,4 +4,11 @@
 .content-source p{font-size:13px;line-height:1.9;color:var(--muted);max-width:850px;margin-bottom:9px;word-break:keep-all}
 .content-source a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .content-source .content-byline{font-size:11px;margin-top:18px}
+.business-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 24px; max-width: 850px; margin: 0; font-size: 14px; line-height: 1.7; }
+.business-facts dt { font-weight: 700; }
+.business-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .business-facts { grid-template-columns: 1fr; gap: 2px; }
+  .business-facts dd { margin-bottom: 10px; }
+}
 @media(max-width:600px){.content-source{padding-block:28px 42px}.content-source h2{font-size:18px}.content-source p{font-size:12px}}
