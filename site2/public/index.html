@@ -11,6 +11,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/search.css">
+  <link rel="stylesheet" href="/contact.css">
+  <script src="/contact.js" defer></script>
   <script src="/app.js" defer></script>
   <link rel="stylesheet" href="/auth.css">
   <script src="/auth.js" type="module"></script>
@@ -25,6 +27,7 @@
         <a href="#why">시작한 이유</a>
         <a href="#approach">서비스 구상</a>
         <a href="#journey">이용 흐름</a>
+        <a href="#contact">문의하기</a>
         <a class="nav-status" href="#now"><span aria-hidden="true"></span>서비스 준비 중 <svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></a>
         <button class="auth-trigger" type="button" aria-haspopup="dialog" aria-controls="auth-dialog">로그인</button>
       </nav>
@@ -145,6 +148,30 @@
       <details><summary>처음에는 누구를 위한 서비스를 준비하나요?<span aria-hidden="true">+</span></summary><p>여러 중고장터를 오가며 원하는 물건을 찾고 비교하는 데 시간을 많이 쓰는 구매자를 위해 준비하고 있어요. 매물 비교와 판매자 질문 정리에 어떤 도움이 필요한지 검증할 계획입니다.</p></details>
       <details><summary>이용 가격은 얼마인가요?<span aria-hidden="true">+</span></summary><p>이용 가격과 조건은 아직 확정되지 않았어요. 사용자 경험을 검증한 뒤 정할 예정입니다.</p></details>
     </div></section>
+    <section class="container contact-section" id="contact" aria-labelledby="contact-title">
+      <div class="contact-intro">
+        <h2 id="contact-title">Dealmate에 문의하기</h2>
+        <p>궁금한 점이나 중고 구매 중 겪은 불편을 남겨주세요.</p>
+        <p id="contact-preview" hidden>로컬 미리보기입니다. 제출하면 메일 본문을 이 화면에서 확인할 수 있어요.</p>
+      </div>
+      <form id="contact-form" action="/api/contact" method="post">
+        <label for="contact-message">문의 내용 <small>(필수)</small></label>
+        <textarea id="contact-message" name="message" rows="4" required maxlength="2000" placeholder="어떤 점이 궁금하신가요?"></textarea>
+        <label for="contact-reply">답장받을 이메일 <small>(선택)</small></label>
+        <input id="contact-reply" name="replyEmail" type="email" maxlength="254" autocomplete="email">
+        <label for="contact-source">어디서 알고 오셨어요? <small>(선택)</small></label>
+        <select id="contact-source" name="source">
+          <option value="">선택 안 함</option>
+          <option>네이버 검색</option><option>구글 검색</option><option>AI</option>
+          <option>지인 소개</option><option>SNS·유튜브</option><option>기타</option>
+        </select>
+        <p class="contact-note">입력한 내용은 문의를 확인하고 답변하기 위해 Dealmate 운영 메일로 전달돼요.</p>
+        <button id="contact-submit" type="submit" disabled>문의 보내기</button>
+        <noscript>문의를 보내려면 자바스크립트를 켜거나 페이지 아래의 이메일 주소를 이용해 주세요.</noscript>
+        <p id="contact-status" role="status" aria-live="polite"></p>
+        <pre id="contact-receipt" hidden></pre>
+      </form>
+    </section>
     <section class="container content-source" id="about" aria-labelledby="source-title">
       <h2 id="source-title">이 소개는 어떤 내용을 바탕으로 하나요?</h2>
       <p>Dealmate가 직접 정리한 <a href="#approach">서비스 구상</a>과 <a href="#journey">이용 흐름</a>을 소개합니다. 설명과 그림은 준비 중인 계획이며, 실제 매물이나 고객 검증 결과를 나타내지 않습니다.</p>

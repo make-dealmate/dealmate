@@ -4,6 +4,7 @@ import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { handleAuth } from '../../server/auth.mjs';
+import { handleContact } from '../../server/contact.mjs';
 import { buildSite } from './build.mjs';
 
 await buildSite();
@@ -21,7 +22,8 @@ const contentTypes = {
 };
 
 http.createServer(async (request, response) => {
-  if (['/api/auth', '/api/kakao-callback'].includes(request.url.split('?')[0])) {
+  const route = request.url.split('?')[0];
+  if (['/api/auth', '/api/kakao-callback', '/api/contact'].includes(route)) {
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     try {
       const init = { method: request.method, headers: request.headers };
@@ -29,7 +31,8 @@ http.createServer(async (request, response) => {
         init.body = Readable.toWeb(request);
         init.duplex = 'half';
       }
-      const result = await handleAuth(new Request(`http://${request.headers.host}${request.url}`, init));
+      const incoming = new Request(`http://${request.headers.host}${request.url}`, init);
+      const result = route === '/api/contact' ? await handleContact(incoming, { preview: true }) : await handleAuth(incoming);
       result.headers.forEach((value, key) => { if (key !== 'set-cookie') response.setHeader(key, value); });
       if (result.headers.getSetCookie().length) response.setHeader('Set-Cookie', result.headers.getSetCookie());
       response.writeHead(result.status);
