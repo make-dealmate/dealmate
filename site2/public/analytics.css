@@ -1,0 +1,27 @@
+#analytics-consent {
+  position: fixed;
+  z-index: 30;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(390px, calc(100% - 32px));
+  max-height: 65vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 4px 20px #191d2b1a;
+}
+#analytics-consent h2 { font-size: 19px; }
+#analytics-consent p { margin: 8px 0 14px; color: var(--muted); font-size: 14px; }
+.analytics-actions { display: flex; gap: 10px; }
+.analytics-actions button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: white;
+}
+.analytics-actions button:hover { background: var(--pale); }
+#analytics-settings { padding: 6px 0; background: transparent; color: inherit; text-decoration: underline; }

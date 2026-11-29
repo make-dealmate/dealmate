@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/contact.css">
+  <link rel="stylesheet" href="/analytics.css">
+  <script src="/analytics.js" defer></script>
   <script src="/contact.js" defer></script>
   <script src="/app.js" defer></script>
   <link rel="stylesheet" href="/auth.css">
@@ -33,7 +35,7 @@
       </nav>
     </div>
   </header>
-  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-description">
+  <dialog id="auth-dialog" class="auth-dialog" data-clarity-mask="true" aria-labelledby="auth-title" aria-describedby="auth-description">
     <button class="auth-close" type="button" aria-label="로그인 창 닫기">×</button>
     <p class="auth-eyebrow">DEALMATE ACCOUNT</p>
     <h2 id="auth-title">내 계정으로,<br>Dealmate에.</h2>
@@ -154,7 +156,7 @@
         <p>궁금한 점이나 중고 구매 중 겪은 불편을 남겨주세요.</p>
         <p id="contact-preview" hidden>로컬 미리보기입니다. 제출하면 메일 본문을 이 화면에서 확인할 수 있어요.</p>
       </div>
-      <form id="contact-form" action="/api/contact" method="post">
+      <form id="contact-form" action="/api/contact" method="post" data-clarity-mask="true">
         <label for="contact-message">문의 내용 <small>(필수)</small></label>
         <textarea id="contact-message" name="message" rows="4" required maxlength="2000" placeholder="어떤 점이 궁금하신가요?"></textarea>
         <label for="contact-reply">답장받을 이메일 <small>(선택)</small></label>
@@ -179,7 +181,17 @@
       <p class="content-byline">작성·관리: <span id="content-author">Dealmate</span> · 내용 갱신: <time id="content-updated" datetime="2026-11-23">2026년 11월 23일</time></p>
     </section>
   </main>
-  <footer class="site-footer"><div class="container"><div class="footer-top"><a class="logo" href="#top" aria-label="Dealmate 처음으로"><img src="/favicon.svg" width="34" height="34" alt=""><span>dealmate.</span></a><p>중고 구매에도, 내 편이 필요하니까.</p><a class="top-link" href="#top">맨 위로 <svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></a></div><p class="footer-contact">문의: <a href="mailto:makedealmate@gmail.com">makedealmate@gmail.com</a></p><div class="footer-bottom"><span>© 2026 Dealmate</span><span>아이디어 구체화 단계 · 서비스 준비 중</span></div></div></footer>
+  <footer class="site-footer"><div class="container"><div class="footer-top"><a class="logo" href="#top" aria-label="Dealmate 처음으로"><img src="/favicon.svg" width="34" height="34" alt=""><span>dealmate.</span></a><p>중고 구매에도, 내 편이 필요하니까.</p><a class="top-link" href="#top">맨 위로 <svg aria-hidden="true"><use href="#arrow-diagonal"/></svg></a></div><p class="footer-contact">문의: <a href="mailto:makedealmate@gmail.com">makedealmate@gmail.com</a></p>
+    <button id="analytics-settings" type="button" aria-controls="analytics-consent" aria-expanded="false" hidden>방문 분석 설정</button>
+    <div class="footer-bottom"><span>© 2026 Dealmate</span><span>아이디어 구체화 단계 · 서비스 준비 중</span></div></div></footer>
+  <aside id="analytics-consent" aria-labelledby="analytics-title" hidden>
+    <h2 id="analytics-title">방문 분석을 허용할까요?</h2>
+    <p>Google 애널리틱스는 페이지 방문을, Microsoft Clarity는 클릭과 스크롤을 기록해요. 선택은 언제든 바꿀 수 있어요.</p>
+    <div class="analytics-actions">
+      <button type="button" id="analytics-allow">허용</button>
+      <button type="button" id="analytics-deny">거절</button>
+    </div>
+  </aside>
   <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="arrow-diagonal" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol><symbol id="arrow-right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol><symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol><symbol id="compare" viewBox="0 0 24 24"><rect x="2.5" y="4" width="7" height="16" rx="1.5"/><rect x="14.5" y="4" width="7" height="16" rx="1.5"/><path d="M5 9h2m-2 5h2m10-5h2m-2 5h2"/></symbol><symbol id="message" viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9l-6 3V5a2 2 0 0 1 1-2Z"/><path d="M7 9h10M7 13h6"/></symbol><symbol id="list" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 7h8m-8 5h8m-8 5h5"/></symbol></svg>
 </body>
 </html>
