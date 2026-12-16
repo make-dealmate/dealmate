@@ -111,6 +111,24 @@ test('neither Kakao nor LINE gets in, even with a matching display email',async(
 const tools=createTools(model,rules);
 const phone=()=>tools.listing({title:'갤럭시 S24 울트라',price:'55만 원'});
 const plan=tools.plan({item:'갤럭시 S24 울트라',budget:'62만원',goal:'51만원',when:'토요일 오후 2시',method:'direct',area:'광주',must:'액정에 잔상이 없나요?'});
+test('only confirmed listings participate in comparison, recommendations and offers',()=>{
+  for (const status of ['open','reserved','held','sold','waiting','chosen']) {
+    const item={...phone(),status};
+    const r=tools.details(item,plan);
+    assert.equal(rules.comparable(item),false);
+    assert.equal(rules.nextCheck([r]),'');
+    assert.equal(tools.report([r],plan),'');
+    assert.equal(r.deal.text,undefined);
+  }
+  const confirmed=tools.record(phone(),{field:'status',text:'지금 구매 가능합니다.',availability:'available',apply:true});
+  assert.equal(rules.comparable(confirmed),true);
+  assert.equal(tools.restore({version:3,plan,listings:[confirmed]}).listings[0].status,'open');
+  for(const [text,expected] of [['예약 중이에요','reserved'],['판매완료입니다','sold'],['이미 팔렸어요','sold']]) {
+    const updated=tools.record(confirmed,{field:'status',text,apply:false});
+    assert.equal(updated.status,expected);
+    assert.equal(rules.comparable(updated),false);
+  }
+});
 test('Korean price units and ambiguous or missing amounts',()=>{
   assert.equal(rules.won('52.5만 원'),525000);
   assert.equal(rules.won('35,000원'),35000);
@@ -135,9 +153,11 @@ test('a phone starts with purchase date and parts questions, no buyer-only fee o
   assert.match(r.question,/교체/);
   assert.doesNotMatch(r.question,/수수료|620|510/);
   assert.match(r.cost,/\?/);assert.equal(r.budget.type,'neutral');
-  assert.match(r.deal.text,/510,000원/);
-  assert.doesNotMatch(r.deal.text,/620,000원/);
-  assert.match(r.deal.note,/최소/);
+  assert.equal(r.deal.text,undefined);
+  const deal=tools.details({...phone(),status:'available'},plan).deal;
+  assert.match(deal.text,/510,000원/);
+  assert.doesNotMatch(deal.text,/620,000원/);
+  assert.match(deal.note,/최소/);
 });
 test('confirming a reply changes only the requested field, and uncertain answers stay pending',()=>{
   const noted=tools.record(phone(),{field:'purchase',text:'2025년 봄',apply:false});
@@ -163,10 +183,10 @@ test('negotiation stops on rejection, unavailable listing or exceeding total bud
 });
 test('only complete costs are used to compare totals, including confirmed zeroes',()=>{
   const a=tools.details(phone(),plan);
-  const b=tools.details(tools.listing({title:'후보 B',price:'60만',shipping:0,fee:0}),plan);
+  const b=tools.details({...tools.listing({title:'후보 B',price:'60만',shipping:0,fee:0}),status:'available'},plan);
   assert.equal(b.total.complete,true);
   assert.match(rules.overview([a,b],plan),/후보 B 600,000원/);
-  assert.match(tools.report([a,b],plan),/구매 수수료|결제 수수료/);
+  assert.doesNotMatch(tools.report([a,b],plan),/갤럭시 S24/);
 });
 test('private import validates files and external links and preserves edits',()=>{
   const item=tools.record(phone(),{field:'parts',text:'없음',apply:true,value:'없음'});
@@ -192,7 +212,8 @@ test('specific questions survive export, disappear after confirmation and do not
   const saved=tools.restore({version:3,plan,listings:[row]});
   const first=tools.details(saved.listings[0],plan);
   assert.match(first.question,/잔상을/);
-  assert.match(rules.nextCheck([first]),/550,000원 이상/);
+  assert.equal(rules.nextCheck([first]),'');
+  assert.match(rules.nextCheck([tools.details({...row,status:'available'},plan)]),/550,000원 이상/);
   const updated=tools.record(saved.listings[0],{field:'specific',text:'확인',apply:true,value:'사진 확인'});
   assert.doesNotMatch(tools.details(updated,plan).question,/잔상을/);
   assert.equal(rules.nextCheck([tools.details({...row,status:'sold'},plan)]),'');

@@ -46,25 +46,42 @@
         </aside>
         <div class="stack">
           <section class="card finds">
-            <div class="row"><h2>AI가 찾은 후보 <small id="result-count"></small></h2><button class="sub" id="refresh">검색 결과 다시 읽기</button></div>
+            <div class="row"><h2>판매 상태 확인 <small id="result-count"></small></h2><button class="sub" id="refresh">검색 결과 다시 읽기</button></div>
+            <p class="hint">원문이나 판매자 답변으로 판매 중임을 확인한 매물만 비교하세요. 예약 중·판매 완료·미확인은 비교와 가격 제안에서 제외해요.</p>
             <p class="hint" id="found-note"></p>
             <div id="filters"></div>
             <div id="found-list"></div>
             <details id="research"><summary>다른 물건도 AI로 찾기</summary>
-              <p>물건 이름을 입력하고 조건을 적용한 뒤 아래 요청을 딜메이트 프로젝트의 Codex 대화에 붙여 넣으세요. 작업실에 결과가 반영되면 ‘검색 결과 다시 읽기’를 누르세요.</p>
+              <p>PC에서 ‘딜메이트 매물 검색’을 실행해 원하는 물건을 입력하세요. 위의 ‘불러오기’로 Hermes 검색 파일을 열면 기존 비교표를 유지하며 새 링크를 표시해요.</p>
+              <p>Codex에서 찾으려면 물건 이름을 입력하고 조건을 적용한 뒤 아래 요청을 딜메이트 프로젝트 대화에 붙여 넣으세요.</p>
               <button class="sub" id="prompt">새 검색 요청 복사</button>
               <p class="hint">작업실에 저장된 검색 결과를 표시해요. 장터를 실시간으로 조회하지 않아요.</p>
             </details>
           </section>
           <section class="card comparison">
-            <div class="row"><h2><i>02</i> 매물 비교 <small id="count"></small></h2><button class="primary" id="add">＋ 매물 추가</button></div>
+            <div class="row"><h2><i>02</i> 판매 중인 매물 비교 <small id="count"></small></h2><button class="primary" id="add">＋ 매물 추가</button></div>
+            <div id="review"></div>
             <div id="empty"><div class="illustration" aria-hidden="true"><div></div><div></div><b>✓</b></div>
-              <h3>어떤 매물이 더 나을까요?</h3>
-              <p>위에서 ‘비교에 담기’를 누르거나 직접 등록하세요.<br>배송비를 포함한 총액과 빠진 정보를 비교해요.</p>
+              <h3>판매 중인지 먼저 확인하세요</h3>
+              <p>판매 중으로 확인하면 이곳에 비교표가 나타나요.</p>
               <button class="sub" id="first">첫 매물 입력하기</button>
             </div>
             <div id="filled" hidden><p id="overview"></p><div id="compare" tabindex="0" role="region" aria-label="매물별 비교표"></div>
               <p class="hint" id="caption"></p></div>
+          </section>
+          <section class="card" id="watch">
+            <h2>새 매물 찾기</h2>
+            <p class="hint">PC에서 ‘딜메이트 검색 연결.cmd’를 실행한 뒤 Chrome · Edge에서 딜메이트 폴더 안의 output → buyer-search → dealmate-link 폴더만 연결하세요.</p>
+            <form id="watch-form">
+              <label>검색 방식<select id="mode"><option value="manual">직접 검색 · 한 번만</option><option value="periodic">주기 검색</option></select></label>
+              <div class="pair" id="limits" hidden>
+                <label>검색 간격 (분)<input type="number" id="minutes" min="1" max="60" value="10" required></label>
+                <label>최대 검색 횟수<input type="number" id="runs" min="1" max="60" value="3" required></label>
+              </div>
+              <p class="hint">구매 조건에 적용한 물건 이름으로 즉시 1회 검색해요. 실패도 1회로 계산해요. 횟수는 구독 토큰 한도와 달라요. 주기 검색은 이 탭과 연결 창을 열어 둔 동안 로그인 만료 전까지만 실행돼요.</p>
+              <div class="mini"><button type="button" id="connect" class="sub">PC 폴더 연결</button><button class="primary" id="run" disabled>한 번 검색</button><button type="button" id="stop" hidden>다음 검색 중지</button></div>
+              <p id="watch-note" class="hint" role="status">연결 대기 · 자동 검색 꺼짐</p>
+            </form>
           </section>
           <section class="card" id="conversation">
             <h2><i>03</i> 판매자에게 물어보기</h2>
@@ -99,6 +116,7 @@
     </main>
     <dialog id="listing"><form id="listing-form" autocomplete="off">
       <div class="row"><h2 id="listing-title">매물 추가</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <label>판매 상태<select name="sale"><option value="open">미확인 · 확인 목록에 보관</option><option value="available">판매 중임을 직접 확인함</option><option value="reserved">예약 중</option><option value="sold">판매 완료</option></select></label>
       <div class="paste">
         <label>내가 정리한 매물 메모 붙여넣기<textarea name="text" rows="4" maxlength="8000" placeholder="갤럭시 S24 울트라&#10;판매가 52만 원&#10;상태 생활 흠집&#10;구성품 충전 케이블"></textarea></label>
         <button type="button" class="sub" id="extract">빈칸 자동 채우기</button>
@@ -121,7 +139,7 @@
           <label>저장 용량<input name="storage" maxlength="500"></label><label>메모리(GB)<input name="ram" type="number" min="1" max="1024"></label>
         </div>
       </details>
-      <p id="item-error" role="alert"></p><button class="primary wide">확인하고 비교표에 저장</button>
+      <p id="item-error" role="alert"></p><button class="primary wide">판매 상태와 매물 저장</button>
     </form></dialog>
     <dialog id="reply"><form id="reply-form" autocomplete="off">
       <div class="row"><h2>판매자 답변 기록</h2><button type="button" data-close aria-label="닫기">✕</button></div>
@@ -129,7 +147,7 @@
       <label>답변 메모<textarea name="text" maxlength="2000" rows="3" required placeholder="개인정보를 빼고 답변 요지만 적으세요."></textarea></label>
       <label class="check"><input type="checkbox" name="apply">확인한 내용을 비교표에도 반영</label>
       <label id="apply-box" hidden>반영할 값<input name="value" maxlength="500" placeholder="금액은 원 단위, 나머지는 확인한 내용만 입력"></label>
-      <label id="status-box" hidden>판매 여부<select name="availability"><option value="">선택해 주세요</option><option value="available">판매 중</option><option value="sold">판매 종료</option><option value="held">보류</option></select></label>
+      <label id="status-box" hidden>판매 여부<select name="availability"><option value="">선택해 주세요</option><option value="available">판매 중</option><option value="reserved">예약 중</option><option value="sold">판매 완료</option><option value="held">보류</option></select></label>
       <label class="check"><input type="checkbox" name="declined">가격 조정 거절 · 협상 중단</label>
       <p id="reply-error" role="alert"></p><button class="primary wide">답변 저장</button>
     </form></dialog>

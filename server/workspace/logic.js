@@ -65,7 +65,16 @@ export function extract(text) {
 }
 
 export const isDevice = title => /갤럭시|아이폰|카메라|디카|노트북|맥북|스마트폰|휴대폰|태블릿|아이패드|이어폰|에어팟|배터리|헤드폰|워치|스위치|폰\b|laptop|iphone|ipad|camera|galaxy/i.test(title);
-export const statusLabels = { open:'확인 중', available:'판매 중', waiting:'답변 대기', held:'보류', sold:'판매 종료', chosen:'최종 후보' };
+export const statusLabels = { open:'미확인', available:'판매 중 확인', reserved:'예약 중', sold:'판매 완료', waiting:'답변 대기', held:'보류', chosen:'최종 후보' };
+export function comparable(item) {
+  return item.status === 'available';
+}
+export const stopped = item => ['reserved','sold','held'].includes(item.status);
+export function saleWarning(text) {
+  if (/판매\s*완료|거래\s*(?:완료|종료)|이미\s*팔렸|판매\s*종료|품절|판매\s*중지/.test(text)) return 'sold';
+  if (/예약\s*(?:중|완료|됐|되었|잡혔)|거래\s*예약/.test(text)) return 'reserved';
+  return '';
+}
 export function collectQuestions(item, plan, base) {
   const qs = [];
   const key = item.title + ' ' + plan.item;
@@ -86,7 +95,7 @@ export function collectQuestions(item, plan, base) {
 
 // Sort the next checks, not the quality of goods. Incomplete amounts are lower bounds.
 export function nextCheck(rows) {
-  const active=rows.filter(r=>!['sold','held'].includes(r.item.status));
+  const active=rows.filter(r=>comparable(r.item));
   const eligible=active.filter(r=>r.budget.type!=='warn' && !r.mismatch && r.item.facts.price.value!==null);
   if (!eligible.length) return active.length ? '판매가가 확인되고 예산과 거래 방식이 맞는 후보를 더 찾아보세요.' : '';
   const complete=eligible.filter(r=>r.total.complete);
@@ -109,7 +118,7 @@ export function inquiry(qs, followUp) {
 }
 export function negotiate(item, plan, total) {
   if (item.declined) return {error:'판매자가 가격 조정을 거절해 제안을 중단했어요.'};
-  if (['sold','held'].includes(item.status)) return {error:'판매 종료 또는 보류한 매물이에요.'};
+  if (!comparable(item)) return {error:'판매 중임을 확인한 매물만 가격을 제안할 수 있어요.'};
   const ask = item.facts.price.value;
   const target = item.offer ?? plan.goal;
   if (!target) return {error:'희망 상품가를 입력하면 제안 문장을 만들어요.'};
@@ -124,8 +133,8 @@ export function negotiate(item, plan, total) {
 }
 
 export function overview(rows, plan) {
-  const active = rows.filter(r => !['sold','held'].includes(r.item.status));
-  if (!active.length) return '비교할 매물을 추가하거나 보류 상태를 풀어 주세요.';
+  const active = rows.filter(r => comparable(r.item));
+  if (!active.length) return '판매 중으로 확인된 매물이 없어요.';
   const inBudget = active.filter(r => r.total.complete && (plan.budget === null || r.total.known <= plan.budget));
   const missing = active.filter(r=>!r.total.complete).length;
   if (!inBudget.length) return missing ? '아직 예산 안에서 확정된 총액이 없어요. 물음표가 있는 비용부터 확인하세요.' : '확인한 총액이 모두 예산을 넘어요.';

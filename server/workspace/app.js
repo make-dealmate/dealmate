@@ -12,7 +12,7 @@ const money = model.money;
 const empty = () => ({version:3,plan:tools.plan(),listings:[]});
 let state = empty(), active = 0, indexToEdit = -1, staged = null, revisions = [], changed = false;
 let cache = {entries:[]}, filter = '', draftEdit='', toastTimer, expiresTimer, sessionCheck = 0, ended=false;
-const rows = () => state.listings.map(item=>tools.details(item,state.plan));
+const rows = () => state.listings.filter(rules.comparable).map(item=>tools.details(item,state.plan));
 const current = () => state.listings[active];
 const display = (id,show) => { $(id).hidden=!show; };
 const el = (tag,content,cls='') => {
@@ -49,7 +49,7 @@ async function copy(text) {
   }
 }
 function remember() {
-  revisions.push({state:structuredClone(state),active});
+  revisions.push({state:structuredClone(state),active,cache});
   if (revisions.length>50) revisions.shift();
   changed=true;
   $('undo').disabled=false;
@@ -90,7 +90,7 @@ $('plan').addEventListener('submit',setPlan);
 $('plan').addEventListener('input',()=>set('plan-error','바뀐 조건은 적용 버튼을 눌러야 반영돼요.'));
 $('undo').onclick=()=>{
   if (!revisions.length) return;
-  ({state,active}=revisions.pop());
+  ({state,active,cache}=revisions.pop());
   filter=''; changed=true;
   updatePlan(); render(); toast('직전 변경을 되돌렸어요.');
 };
@@ -104,13 +104,31 @@ $('save').onclick=()=>{
   toast('비교표와 답변을 파일로 내보냈어요. 다운로드를 확인하세요.');
 };
 $('load').onclick=()=>$('upload').click();
+function acceptSearch(raw) {
+  const fresh=tools.finds(raw);
+  if (!fresh.entries.length) return 0;
+  const previous=new Set([...cache.entries,...state.listings].map(x=>x.reference));
+  fresh.entries.forEach(x=>{x.isNew=!previous.has(x.reference);});
+  const count=fresh.entries.filter(x=>x.isNew).length;
+  filter='';
+  field('plan','item').value=fresh.query;
+  commit(()=>{cache=fresh;state.plan.item=fresh.query;},'새 링크 '+count+'개 · 기존 비교표를 유지했어요.');
+  return count;
+}
 $('upload').onchange=async e=>{
   const file=e.target.files[0];
   e.target.value='';
   if (!file) return;
   try {
     if (file.size>2000000) throw Error();
-    const restored=tools.restore(JSON.parse(await file.text()));
+    const raw=JSON.parse(await file.text());
+    if (ended) return;
+    if (raw.type==='dealmate-search-v1') {
+      acceptSearch(raw);
+      $('found-list').parentElement.scrollIntoView({block:'start'});
+      return;
+    }
+    const restored=tools.restore(raw);
     if (!ended) replaceState(restored);
   } catch { toast('이 작업실에서 저장한 2MB 이하 JSON 파일인지 확인하세요.'); }
 };
@@ -119,8 +137,104 @@ $('sample').onclick=()=>replaceState({
   listings:[
     tools.listing({title:'카메라 A · 가상 예시',model:'같은 모델',price:270000,condition:'생활 흠집',method:'택배',sample:true}),
     tools.listing({title:'카메라 B · 가상 예시',model:'같은 모델',price:310000,shipping:0,fee:0,accessories:'여분 배터리, 손목 끈',method:'직거래',sample:true})
-  ]
+  ].map(item=>({...item,status:'available'}))
 });
+
+let directory=null, running=false, nextTimer, stopAfter=false, busySearch=false;
+const note=text=>set('watch-note',text);
+async function localJSON(folder,name) {
+  const file=await (await folder.getFileHandle(name)).getFile();
+  if(file.size>100000) throw Error();
+  return JSON.parse(await file.text());
+}
+async function connected(folder) {
+  if(folder.name!=='dealmate-link') throw Error();
+  const agent=await localJSON(folder,'dealmate-agent.json');
+  if(!Number.isFinite(agent.time) || Math.abs(Date.now()-agent.time)>15000 || !/^[a-f0-9-]{36}$/.test(agent.runId)) throw Error();
+  return agent.runId;
+}
+$('connect').onclick=async()=>{
+  if(!window.showDirectoryPicker) return note('이 브라우저에서는 PC용 Chrome 또는 Edge로 접속하거나 검색 파일을 불러오세요.');
+  try {
+    const folder=await window.showDirectoryPicker({mode:'readwrite',id:'dealmate-link'});
+    await connected(folder);
+    if(ended) return;
+    directory=folder;
+    $('run').disabled=false;
+    note('PC 연결됨 · 검색을 시작하면 구독 사용량이 차감될 수 있어요.');
+  } catch {note('검색 연결 창이 실행 중인지 확인하고 dealmate-link 폴더만 선택하세요.');}
+};
+function watchMode() {
+  const automatic=$('mode').value==='periodic';
+  display('limits',automatic);
+  for(const id of ['minutes','runs']) $(id).disabled=!automatic || running;
+  $('run').textContent=automatic?'주기 검색 시작':'한 번 검색';
+}
+function controls(on) {
+  running=on;
+  $('connect').disabled=$('mode').disabled=on;
+  $('run').disabled=on || !directory;
+  display('stop',on);
+  watchMode();
+}
+$('mode').onchange=watchMode;
+watchMode();
+$('stop').onclick=()=>{
+  stopAfter=true;
+  clearTimeout(nextTimer);
+  if(!busySearch) controls(false);
+  note(busySearch?'진행 중인 요청 이후에는 검색하지 않아요.':'주기 검색을 중지했어요.');
+};
+$('watch-form').onsubmit=async event=>{
+  event.preventDefault();
+  if(ended || running || !directory) return;
+  const query=state.plan.item;
+  if (!query || field('plan','item').value.trim()!==query) return note('먼저 찾는 물건을 입력하고 구매 조건을 적용하세요.');
+  const auto=$('mode').value==='periodic';
+  const limit=auto?Number($('runs').value):1, minutes=auto?Number($('minutes').value):1;
+  if(![limit,minutes].every(n=>Number.isInteger(n)&&n>=1&&n<=60)) return note('1부터 60까지 정수로 입력하세요.');
+  const folder=directory;
+  stopAfter=false;
+  controls(true);
+  let used=0;
+  async function tick(){
+    busySearch=true;
+    try {
+      if(ended || stopAfter || used>=limit || state.plan.item!==query) return controls(false);
+      const session=await (await fetch('/api/auth',{cache:'no-store'})).json();
+      if(!session.user || session.provider || session.workspace!==true || !(session.expiresAt>Date.now())) return endSession();
+      const runId=await connected(folder);
+      if(ended || stopAfter) return controls(false);
+      const id=crypto.randomUUID();
+      const handle=await folder.getFileHandle('request-'+id+'.json',{create:true});
+      const stream=await handle.createWritable();
+      if(ended || stopAfter){await stream.abort();return controls(false);}
+      await stream.write(JSON.stringify({runId,query,time:Date.now()}));
+      await stream.close();
+      used++;
+      note('검색 중 · '+used+' / '+limit+'회');
+      let raw;
+      const deadline=Date.now()+270000;
+      while(!ended && Date.now()<deadline){
+        await new Promise(resolve=>setTimeout(resolve,2500));
+        try {raw=await localJSON(folder,'result-'+id+'.json');break;}
+        catch(e){if(e.name!=='NotFoundError'&&e.name!=='SyntaxError') throw e;}
+      }
+      if(ended) return;
+      if(raw?.type!=='dealmate-search-v1' || raw.query!==query) throw Error();
+      if(state.plan.item!==query){controls(false);return note('구매 조건이 바뀌어 검색을 중지했어요.');}
+      const count=acceptSearch(raw);
+      const summary=used+' / '+limit+'회 · 새 링크 '+count+'개 · 위에서 판매 상태를 확인하세요.';
+      if(used>=limit || stopAfter){controls(false);return note(summary+' 검색 종료');}
+      note(summary+' 다음 검색은 '+minutes+'분 후예요.');
+      nextTimer=setTimeout(tick,minutes*60000);
+    } catch {
+      controls(false);
+      note('검색 중단 · '+used+' / '+limit+'회 요청. PC 연결과 구독 한도를 확인하세요.');
+    } finally {busySearch=false;}
+  }
+  await tick();
+};
 
 async function readFinds(initial=false) {
   try {
@@ -153,7 +267,7 @@ function renderFinds() {
   const list=$('found-list'), filters=$('filters');
   list.replaceChildren(); filters.replaceChildren();
   const queries=name.split(/또는|,|\/|\sor\s/i).map(s=>s.trim()).filter(Boolean);
-  const results=cache.entries.filter(e=>!queries.length || queries.some(t=>simple(e.model+e.storage).includes(simple(t))));
+  const results=cache.entries.filter(e=>name===cache.query || !queries.length || queries.some(t=>simple(e.model+e.storage).includes(simple(t))));
   const models=[...new Set(results.map(e=>e.model))];
   if (filter && !models.includes(filter)) filter='';
   const links=$('links');
@@ -172,7 +286,7 @@ function renderFinds() {
   }
   const hits=results.filter(r=>!filter||r.model===filter).sort((a,b)=>(a.price??Infinity)-(b.price??Infinity));
   set('result-count',hits.length+'개');
-  set('found-note',hits.length ? cache.date+' 웹 검색 결과 · 판매가순 · 현재 판매 여부와 가격은 원문에서 확인하세요.' : '현재 저장된 검색 결과에 맞는 후보가 없어요. 다른 검색을 요청하거나 매물을 직접 추가하세요.');
+  set('found-note',hits.length ? cache.date+' 웹 검색 결과 · 새로 발견은 직전 목록에 없던 링크예요. 등록 시각은 원문에서 확인하세요.' : '현재 저장된 검색 결과에 맞는 후보가 없어요. 다른 검색을 요청하거나 매물을 직접 추가하세요.');
   $('research').open=!hits.length;
   for (const e of hits) {
     const card=el('article',null,'hit');
@@ -187,12 +301,13 @@ function renderFinds() {
     const amount=el('strong',money(e.price));
     const bottom=el('div',null,'row');
     const pos=state.listings.findIndex(l=>l.reference===e.reference);
-    const add=button(pos<0?'비교에 담기':'담김 ✓',()=>{
-      if (pos>=0) return focusItem(pos);
+    const add=button(pos<0?'상태 확인':rules.statusLabels[state.listings[pos].status],()=>{
+      if (pos>=0) return editItem(pos);
       editItem(-1,e);
     },'sub');
     if (pos<0 && state.listings.length>=model.MAX_LISTINGS) add.disabled=true;
-    bottom.append(link('원문',e.reference),add);
+    bottom.append(link('원문 확인',e.reference),add);
+    if(pos<0) card.append(el('small',(e.isNew?'새로 발견 · ':'')+'판매 여부 미확인','warn'));
     card.append(top,amount,el('small',over?'확인된 금액이 예산 초과':e.shipping===null?'배송비 미확인':e.shipping===0?'무료배송 표기':'배송비 '+money(e.shipping),over?'warn':''),el('p',e.tip,'hint'),bottom);
     list.append(card);
   }
@@ -204,9 +319,12 @@ function editItem(index=-1, hit=null) {
   const item=state.listings[index];
   staged=hit??item;
   $('listing-form').reset();
+  field('listing-form','sale').value=['available','reserved','sold'].includes(item?.status)?item.status:'open';
+  field('listing-form','reference').oninput=()=>{field('listing-form','sale').value='open';};
   set('listing-title',item?'매물 수정':hit?'검색 정보 확인':'매물 추가');
   set('item-error','');
   set('explain',hit ? hit.tip+' 검색 당시의 가격이에요. 원문과 다르면 수정해 주세요.' : '개인정보는 빼 주세요. 링크만 넣으면 주소만 보관해요.');
+  if (staged?.reference) $('explain').append(' ',link('원문 열기',staged.reference));
   const initial=item ? {...item,...Object.fromEntries(Object.entries(item.facts).map(([k,f])=>[k,f.value]))} :
     hit ? {...hit,title:[hit.model,hit.storage,hit.market].filter(Boolean).join(' · ')} : {};
   for (const input of $('listing-form').elements) {
@@ -239,13 +357,14 @@ $('listing-form').onsubmit=event=>{
     const same=entry.reference===staged?.reference;
     if (entry.reference && state.listings.some((it,i)=>i!==indexToEdit && it.reference===entry.reference)) throw new Error('이미 담은 링크예요.');
     const item=tools.listing({...entry, sample:!!old?.sample,tip:same?staged.tip:'',ask:same?staged.ask:'',found:same?staged.found:''},old);
+    item.status=rules.saleWarning([entry.title,entry.text,entry.condition].join(' ')) || entry.sale || 'open';
     if (!old && state.listings.length>=model.MAX_LISTINGS) throw new Error('비교는 3개까지 가능해요.');
     $('listing').close();
     commit(()=>{
       active=old?indexToEdit:state.listings.length;
       state.listings[active]=item;
-    },old?'수정했어요.':'비교표에 추가했어요.');
-    $('filled').parentElement.scrollIntoView({block:'nearest'});
+    },rules.comparable(item)?'판매 중인 매물로 비교해요.':rules.statusLabels[item.status]+' · 비교에서 제외했어요.');
+    $('filled').parentElement.scrollIntoView({block:'start'});
   } catch (e) { set('item-error',e.message); }
 };
 function focusItem(i) {
@@ -253,10 +372,20 @@ function focusItem(i) {
   $('conversation').scrollIntoView({block:'start'});
 }
 function renderTable(all) {
+  const queue=$('review');
+  queue.replaceChildren();
+  for (const [i,item] of state.listings.entries()) {
+    if (rules.comparable(item)) continue;
+    const box=el('div',null,'review-row');
+    box.append(el('strong',rules.statusLabels[item.status]+' · '+item.title));
+    if (item.reference) box.append(link('원문',item.reference));
+    box.append(button('상태 확인',()=>editItem(i),'sub'),button('목록에서 빼기',()=>removeAt(i)));
+    queue.append(box);
+  }
   display('empty',!all.length);
   display('filled',all.length);
   set('count',all.length+' / '+model.MAX_LISTINGS);
-  $('add').disabled=all.length>=model.MAX_LISTINGS;
+  $('add').disabled=$('first').disabled=state.listings.length>=model.MAX_LISTINGS;
   if (!all.length) return;
   set('overview',rules.overview(all,state.plan));
   const table=el('table');
@@ -267,10 +396,8 @@ function renderTable(all) {
     head.append(el('small',String.fromCharCode(65+i)+' · '+rules.statusLabels[item.status]),el('h3',item.title));
     const actions=el('div',null,'mini');
     if (item.reference) actions.append(link('원문',item.reference));
-    actions.append(button('질문',()=>focusItem(i)),button('수정',()=>editItem(i)),button('삭제',()=>commit(()=>{
-      const last=current();
-      state.listings.splice(i,1);active=Math.max(0,state.listings.indexOf(last));
-    },'삭제했어요. 되돌리기로 복구할 수 있어요.')));
+    const index=state.listings.indexOf(item);
+    actions.append(button('질문',()=>focusItem(index)),button('수정',()=>editItem(index)),button('삭제',()=>removeAt(index)));
     head.append(actions); row.append(head);
   });
   table.createTHead().append(row);
@@ -297,6 +424,12 @@ function renderTable(all) {
   $('compare').replaceChildren(table);
   set('caption',(all.some(r=>r.item.sample)?'가상 예시 포함 · ':'')+(all.some(r=>r.item.found)?'검색 가격은 변동될 수 있어요. ':'')+'?는 확인하지 못한 비용이에요. 표는 좌우로 넘길 수 있어요.');
 }
+function removeAt(i) {
+  commit(()=>{
+    const last=current();
+    state.listings.splice(i,1);active=Math.max(0,state.listings.indexOf(last));
+  },'목록에서 뺐어요. 되돌리기로 복구할 수 있어요.');
+}
 function renderReport() {
   const all=rows();
   display('result',all.length);
@@ -312,19 +445,20 @@ function renderOffer() {
   set('offer-info',offer.error || offer.note);
   display('offer-box',!!offer.text);
   $('offer-text').value=offer.text ? r.item.offerDraft??offer.text : '';
-  $('offer').disabled=r.item.declined || ['sold','held'].includes(r.item.status);
+  $('offer').disabled=r.item.declined || !rules.comparable(r.item);
   $('declined').checked=r.item.declined;
 }
 function renderChat() {
   const item=current();
   display('no-chat',!item);display('chat',!!item);
   $('candidates').replaceChildren(...state.listings.map((it,i)=>{
-    const b=button(String.fromCharCode(65+i)+' · '+it.title,()=>{active=i;renderChat();});
+    const rank=state.listings.filter(rules.comparable).indexOf(it);
+    const b=button((rank>=0?String.fromCharCode(65+rank):rules.statusLabels[it.status])+' · '+it.title,()=>{active=i;renderChat();});
     b.setAttribute('aria-pressed',String(active===i));return b;
   }));
   if (!item) return;
   const r=tools.details(item,state.plan);
-  const blocked=['held','sold'].includes(item.status);
+  const blocked=rules.stopped(item);
   $('status').value=item.status;
   $('topics').replaceChildren(...r.qs.map(([k,label,question])=>{
     const b=button(label,()=>{
@@ -337,7 +471,7 @@ function renderChat() {
     b.setAttribute('aria-pressed',String(r.pending.some(q=>q[0]===k)));
     return b;
   }));
-  set('pending',blocked?'판매 종료 또는 보류한 매물이에요.':[
+  set('pending',blocked?'예약 중·판매 완료·보류 매물은 문의와 협상을 중단해요.':[
     item.tip, r.mismatch?'거래 방법이 조건과 달라요.':'',
     item.draft!==null?'직접 수정한 문구예요. 항목을 바꾸면 문구를 다시 만들어요.':
       r.qs.length ? '궁금한 항목을 골라 보세요. '+r.pending.length+'개 선택 / '+r.qs.length+'개 미확인' : '기본 항목을 모두 확인했어요. 원문과 실물을 대조해 주세요.',
@@ -409,7 +543,7 @@ $('reply-form').onsubmit=e=>{
     const next=tools.record(current(),data('reply-form'));
     const stop=next.declined && !current().declined;
     $('reply').close();
-    commit(()=>{state.listings[active]=next;},stop?'가격 조정 거절을 확인해 협상 초안을 중단했어요.':'답변을 저장했어요.');
+    commit(()=>{state.listings[active]=next;},rules.stopped(next)?rules.statusLabels[next.status]+' · 비교와 협상에서 제외했어요.':stop?'가격 조정 거절을 확인해 협상 초안을 중단했어요.':'답변을 저장했어요.');
   } catch (err) { set('reply-error',err.message); }
 };
 function render() {
@@ -424,7 +558,7 @@ function lock() {
 }
 function endSession() {
   if (ended) return;
-  ended=true; sessionCheck++;
+  ended=true; sessionCheck++; stopAfter=true;clearTimeout(nextTimer);directory=null;
   lock(); clearTimeout(expiresTimer);
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   changed=false; state=empty();revisions=[];cache={entries:[]};staged=null;

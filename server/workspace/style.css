@@ -66,6 +66,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);margin:0
 [role=alert],.warn{color:#b24921;font-size:13px}
 #plan-error{color:#815007}
 .finds{border-top:3px solid var(--primary)}
+.review-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:14px 0;font-size:13px}
+.review-row strong{flex:1 1 175px;overflow-wrap:anywhere}
+.review-row button{font-size:13px;padding:7px 10px}
 #filters,#topics,#candidates{flex-wrap:wrap;gap:7px}
 #filters:not(:empty),#topics:not(:empty){margin-top:14px}
 #filters button,#topics button,#candidates button{border:1px solid var(--line);border-radius:25px;font-size:13px;padding:6px 13px;min-height:34px}
@@ -110,6 +113,9 @@ td{white-space:pre-line}
 .mini{gap:8px;flex-wrap:wrap;margin-top:5px}
 .mini button,.mini a{font-size:12px;min-height:27px;padding:0;font-weight:600}
 .mini button:last-child{color:#a94b3d}
+#watch .mini{margin-top:15px}
+#watch .mini button{padding:10px 14px;font-size:14px;min-height:42px}
+#watch #run{color:white}
 #candidates:not(:empty){margin:17px 0}
 #pending{font-size:13px}
 #draft,#offer-text{background:#f8faff;line-height:1.8}

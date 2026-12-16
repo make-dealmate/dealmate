@@ -56,7 +56,7 @@ export function createTools(model, rules) {
     let applied = null;
     if (data.apply) {
       if (k === 'status') {
-        if (!['available','sold','held'].includes(data.availability)) throw new Error('판매 여부를 선택해 주세요.');
+          if (!['available','reserved','sold','held'].includes(data.availability)) throw new Error('판매 여부를 선택해 주세요.');
         next.status = data.availability;
         applied = statusLabels[next.status];
       } else {
@@ -72,12 +72,18 @@ export function createTools(model, rules) {
       next.topics = null;
       next.offerDraft = null;
     }
+    const blocked=rules.saleWarning(text);
+    if (blocked) {
+      next.status=blocked;
+      next.offerDraft=null;
+      if (k==='status' && data.apply) applied=statusLabels[blocked];
+    }
     if (data.declined || refused(text)) { next.declined = true; next.offerDraft = null; }
     next.answers.push({field:k,text,applied,at:new Date().toISOString()});
     return next;
   }
   function report(rows, prefs) {
-    return rows.map(({item,total,qs,cost,budget,deal,mismatch})=>{
+    return rows.filter(r=>rules.comparable(r.item)).map(({item,total,qs,cost,budget,deal,mismatch})=>{
       const missing = qs.map(q=>q[1]);
       if (item.facts.fee.value===null) missing.push('결제 수수료(직접 확인)');
       const facts = Object.entries(labels).filter(([k])=>k!=='status' && field(item,k)!=='')
@@ -105,7 +111,8 @@ export function createTools(model, rules) {
         if (!Object.hasOwn(labels,a.field) || !Number.isFinite(Date.parse(a.at))) throw new Error('답변 기록을 확인해 주세요.');
         return {field:a.field,text:bounded(a.text,2000),applied:a.applied==null?null:bounded(a.applied),at:new Date(a.at).toISOString()};
       });
-      item.status=x.status;
+      // A saved file cannot attest that the seller still has the item today.
+      item.status=rules.stopped(x) ? x.status : 'open';
       item.offer=won(x.offer);
       item.topics=Array.isArray(x.topics)?Object.keys(labels).filter(k=>x.topics.includes(k)):null;
       item.draft=x.draft==null?null:bounded(x.draft,5000);
@@ -121,6 +128,7 @@ export function createTools(model, rules) {
     const seen=new Set();
     const entries = [];
     for (const row of input.entries) {
+      if (!row || rules.stopped(row) || rules.saleWarning([row.status,row.condition,row.model].join(' '))) continue;
       const ref=model.safeReference(row.reference);
       if (!ref || seen.has(ref)) continue;
       const url=new URL(ref);
