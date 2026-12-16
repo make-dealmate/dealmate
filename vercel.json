@@ -4,6 +4,11 @@
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build",
   "outputDirectory": "site2/dist",
+  "functions": {
+    "api/workspace.js": {
+      "includeFiles": "{server/workspace/*,site2/prototype/model.js,site2/search-prototype/model.js}"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

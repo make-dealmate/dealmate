@@ -1,16 +1,34 @@
 import http from 'node:http';
+import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
-import { handleAuth } from '../../server/auth.mjs';
+import { createAuthHandler } from '../../server/auth.mjs';
 import { handleContact } from '../../server/contact.mjs';
+import { createWorkspaceHandler } from '../../server/workspace.mjs';
 import { buildSite } from './build.mjs';
 
 await buildSite();
 const publicDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const port = Number(process.argv[2] || 4174);
+const ownerFile = new URL('../../output/buyer-search/owner.sha256', import.meta.url);
+const identifier = await readFile(ownerFile, 'utf8').catch(error => {
+  if (error.code === 'ENOENT') return '';
+  throw error;
+});
+const handleAuth = createAuthHandler({ localOwnerHash: identifier.trim() });
+// Personal research is kept outside the public build. The handler checks the session first.
+const handleWorkspace = createWorkspaceHandler(handleAuth, async () => {
+  try {
+    const file = new URL('../../output/buyer-search/current.json', import.meta.url);
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { entries: [] };
+    throw error;
+  }
+});
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -55,7 +73,7 @@ async function serveVideo(file, request, response) {
 
 http.createServer(async (request, response) => {
   const route = request.url.split('?')[0];
-  if (['/api/auth', '/api/kakao-callback', '/api/line-callback', '/api/contact'].includes(route)) {
+  if (['/api/auth', '/api/kakao-callback', '/api/line-callback', '/api/contact', '/api/workspace'].includes(route)) {
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     try {
       const init = { method: request.method, headers: request.headers };
@@ -64,7 +82,8 @@ http.createServer(async (request, response) => {
         init.duplex = 'half';
       }
       const incoming = new Request(`http://${request.headers.host}${request.url}`, init);
-      const result = route === '/api/contact' ? await handleContact(incoming, { preview: true }) : await handleAuth(incoming);
+      const result = route === '/api/contact' ? await handleContact(incoming, { preview: true })
+        : route === '/api/workspace' ? await handleWorkspace(incoming) : await handleAuth(incoming);
       result.headers.forEach((value, key) => { if (key !== 'set-cookie') response.setHeader(key, value); });
       if (result.headers.getSetCookie().length) response.setHeader('Set-Cookie', result.headers.getSetCookie());
       response.writeHead(result.status);
@@ -103,4 +122,7 @@ http.createServer(async (request, response) => {
   }
 }).listen(port, '127.0.0.1', () => {
   console.log(`Dealmate preview: http://localhost:${port}/`);
+  if (process.platform === 'win32' && port === 4174 && process.argv.includes('--open-workspace')) {
+    execFile('explorer.exe', ['http://localhost:4174/#workspace'], { windowsHide: true });
+  }
 });

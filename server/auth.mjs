@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { createKakaoProvider, KAKAO_CALLBACK } from './kakao.mjs';
 import { createLineProvider, LINE_CALLBACK } from './line.mjs';
@@ -30,7 +30,11 @@ function equal(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function createAuthHandler({ verify = verifyGoogleToken, origins = defaultOrigins, now = () => Date.now(), kakao = createKakaoProvider(), line = createLineProvider() } = {}) {
+export function createAuthHandler({
+  verify = verifyGoogleToken, origins = defaultOrigins, now = () => Date.now(),
+  kakao = createKakaoProvider(), line = createLineProvider(),
+  productionOwnerHash = process.env.DEALMATE_OWNER_SHA256, localOwnerHash = ''
+} = {}) {
   return async function handle(request) {
     const url = new URL(request.url);
     const secure = url.protocol === 'https:';
@@ -57,6 +61,24 @@ export function createAuthHandler({ verify = verifyGoogleToken, origins = defaul
       return payload;
     };
     const publicUser = payload => ({ name: typeof payload.name === 'string' ? payload.name : '', email: payload.email });
+    // Only called after Google signature, issuer, audience and verified email checks.
+    // Authorize one Gmail identity. Never accept caller-supplied roles, names or aliases.
+    function googleSession(payload) {
+      const session = { user: publicUser(payload), expiresAt: payload.exp * 1000 };
+      const email = payload.email.toLowerCase();
+      // Keep the personal account identifier out of the public repository.
+      const local = ['http://localhost:4174', 'http://127.0.0.1:4174'].includes(url.origin);
+      const expected = url.origin === productionOrigin ? productionOwnerHash : local ? localOwnerHash : '';
+      const issued = payload.iat * 1000;
+      if (typeof expected === 'string' && /^[a-f0-9]{64}$/.test(expected.trim()) &&
+          /^[a-z0-9.]+@gmail\.com$/.test(email) &&
+          equal(createHash('sha256').update(email).digest('hex'), expected.trim()) &&
+          Number.isSafeInteger(payload.iat) && issued <= now() + 60000 && issued + 3600000 > now()) {
+        session.workspace = true;
+        session.expiresAt = Math.min(session.expiresAt, issued + 3600000);
+      }
+      return session;
+    }
 
     if (!origins.includes(url.origin)) return reply(403, { error: 'origin_not_allowed' });
     if ([KAKAO_CALLBACK, LINE_CALLBACK].includes(url.pathname)) {
@@ -104,7 +126,7 @@ export function createAuthHandler({ verify = verifyGoogleToken, origins = defaul
             expiresAt: Math.min(payload.exp, payload.iat + 3600) * 1000 });
         }
         const payload = await validate(jar[sessionName]);
-        return reply(200, { user: publicUser(payload), expiresAt: payload.exp * 1000 });
+        return reply(200, googleSession(payload));
       } catch {
         return reply(200, { user: null }, [clearSession()]);
       }
@@ -159,7 +181,7 @@ export function createAuthHandler({ verify = verifyGoogleToken, origins = defaul
       if (!equal(payload.nonce, jar[nonceName])) return reply(401, { error: 'login_expired' });
       const maxAge = Math.min(3600, payload.exp - Math.floor(now() / 1000));
       // A short-lived Google-signed token is the session credential. Never store it in JS storage or logs.
-      return reply(200, { user: publicUser(payload), expiresAt: payload.exp * 1000 }, [
+      return reply(200, googleSession(payload), [
         cookie(sessionName, body.credential, maxAge), cookie(nonceName, '', 0)
       ]);
     } catch {

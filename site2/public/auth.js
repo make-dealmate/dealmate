@@ -28,6 +28,21 @@ function updateSession(data) {
   trigger.dataset.signedIn = String(Boolean(user));
   document.querySelector('#auth-signed-out').hidden = Boolean(user);
   document.querySelector('#auth-signed-in').hidden = !user;
+  const workspace = document.querySelector('#open-workspace');
+  if (user && data.workspace === true && !data.provider) {
+    if (!workspace) {
+      const link = document.createElement('a');
+      link.id = 'open-workspace';
+      link.className = 'auth-primary';
+      link.href = '/api/workspace';
+      link.textContent = '내 구매 작업실 열기 ↗';
+      document.querySelector('#auth-continue').before(link);
+    }
+    document.querySelector('#auth-continue').className = 'auth-logout';
+  } else {
+    workspace?.remove();
+    document.querySelector('#auth-continue').className = 'auth-primary';
+  }
   document.querySelector('#auth-title').textContent = user ? '반가워요, 메이트.' : '내 계정으로, Dealmate에.';
   const providerName = providerNames[data.provider] || 'Google';
   const availableNames = Object.keys(providerNames).filter(key => providers[key]).map(key => providerNames[key]);
@@ -199,6 +214,11 @@ logout.addEventListener('click', async () => {
   logout.disabled = true;
   try {
     await requestAuth('DELETE');
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel('dealmate-session');
+      channel.postMessage('logout');
+      channel.close();
+    }
     window.google?.accounts?.id?.disableAutoSelect();
     // Reload removes the account display and acquires a new nonce for a later login.
     window.location.reload();
@@ -209,6 +229,10 @@ logout.addEventListener('click', async () => {
 });
 
 async function restoreSession() {
+  if (window.location.hash === '#workspace') {
+    await openAuth();
+    return;
+  }
   const result = new URLSearchParams(window.location.hash.slice(1)).get('auth');
   const callback = /^(kakao|line)-(success|cancelled|error)$/.exec(result || '');
   if (callback) {

@@ -12,6 +12,7 @@ async function page({ line = true, session = { user: null }, hash = '', redirect
     return { hidden: false, disabled: false, open: false, textContent: '', dataset: {}, clientWidth: 352, events: {}, children: [],
       addEventListener(type, listener) { this.events[type] = listener; },
       replaceChildren(...children) { this.children = children; children.forEach(child => { child.parentNode = this; }); },
+      before(child) { elements.set('#' + child.id, child); }, remove() { elements.delete('#' + this.id); },
       setAttribute() {}, focus() { this.focused = true; }, showModal() { this.open = true; }, close() { this.open = false; },
       classList: { remove() {} }
     };
@@ -19,7 +20,7 @@ async function page({ line = true, session = { user: null }, hash = '', redirect
   const get = selector => { if (!elements.has(selector)) elements.set(selector, element()); return elements.get(selector); };
   const location = { hash, pathname: '/', search: '', assign(url) { destinations.push(url); }, reload() {} };
   const context = vm.createContext({
-    document: { querySelector: get, createElement: element },
+    document: { querySelector: selector => selector === '#open-workspace' ? elements.get(selector) : get(selector), createElement: element },
     window: { location, addEventListener() {}, scrollTo() {}, google: { accounts: { id: { initialize() {}, renderButton() {} } } } },
     history: { replaceState() { location.hash = ''; } },
     ResizeObserver: class { observe() {} },
@@ -34,8 +35,26 @@ async function page({ line = true, session = { user: null }, hash = '', redirect
   });
   vm.runInContext(source, context);
   await new Promise(resolve => setImmediate(resolve));
-  return { get, requests, destinations, location };
+  return { get, requests, destinations, location, workspace: () => elements.get('#open-workspace') };
 }
+
+test('only the approved Google session gets a workspace link in the account dialog', async () => {
+  const user = { name: 'test', email: 'fixture@example.invalid' };
+  for (const session of [{user}, { user, provider: 'line', workspace: true }, {user:null}]) {
+    const p = await page({session});
+    assert.equal(p.workspace(), undefined);
+  }
+  const p = await page({session:{user,workspace:true}});
+  assert.equal(p.workspace().href, '/api/workspace');
+  assert.equal(p.get('#auth-continue').className, 'auth-logout');
+});
+
+test('the local shortcut opens the account dialog, never signs the visitor in', async () => {
+  const p = await page({hash:'#workspace'});
+  assert.ok(p.get('#auth-dialog').open);
+  assert.equal(p.workspace(),undefined);
+  assert.ok(!p.requests.some(r=>r.options.method!=='GET'));
+});
 
 test('LINE is hidden and cannot start when the server has not enabled it', async () => {
   const p = await page({ line: false });
