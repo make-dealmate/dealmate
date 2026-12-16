@@ -15,7 +15,7 @@ test('Hermes accepts only unique listing links and keeps unknowns in review',()=
     {...row,condition:'이미 판매 완료',reference:'https://m.bunjang.co.kr/products/2'}];
   const result=comparison('S24',{entries},'2026-12-16');
   assert.equal(result.entries.length,1);
-  assert.equal(result.entries[0].status,undefined);
+  assert.equal(result.entries[0].status,'open');
   assert.equal(result.entries[0].shipping,null);
   assert.equal(result.type,'dealmate-search-v1');
 });
@@ -54,7 +54,7 @@ function fixture(){
       ?{runId:randomUUID(),time:Date.now()}:{type:'dealmate-search-v1',query:'S24',entries:[]});}};},
       async createWritable(){return {async write(text){sent.push(JSON.parse(text));},async close(){}};}};
   }};
-  const context={$,state:{plan:{item:'S24'}},ended:false,field:()=>({value:'S24'}),display:(k,on)=>{$(k).hidden=!on;},
+  const context={$,state:{plan:{item:'S24'}},ended:false,renderFinds(){},field:()=>({value:'S24'}),display:(k,on)=>{$(k).hidden=!on;},
     set:(k,s)=>{$(k).textContent=s;},window:{showDirectoryPicker:async()=>folder},crypto:{randomUUID},
     fetch:async()=>({json:async()=>({user:{},workspace:true,expiresAt:Date.now()+60000})}),
     acceptSearch:r=>{results.push(r);return 0;},

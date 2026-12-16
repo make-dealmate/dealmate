@@ -91,6 +91,8 @@ $('plan').addEventListener('input',()=>set('plan-error','바뀐 조건은 적용
 $('undo').onclick=()=>{
   if (!revisions.length) return;
   ({state,active,cache}=revisions.pop());
+  applyChecks([...latestChecks.values()]);
+  expireChecks();
   filter=''; changed=true;
   updatePlan(); render(); toast('직전 변경을 되돌렸어요.');
 };
@@ -106,13 +108,17 @@ $('save').onclick=()=>{
 $('load').onclick=()=>$('upload').click();
 function acceptSearch(raw) {
   const fresh=tools.finds(raw);
-  if (!fresh.entries.length) return 0;
   const previous=new Set([...cache.entries,...state.listings].map(x=>x.reference));
   fresh.entries.forEach(x=>{x.isNew=!previous.has(x.reference);});
   const count=fresh.entries.filter(x=>x.isNew).length;
   filter='';
   field('plan','item').value=fresh.query;
-  commit(()=>{cache=fresh;state.plan.item=fresh.query;},'새 링크 '+count+'개 · 기존 비교표를 유지했어요.');
+  commit(()=>{
+    applyChecks([...fresh.entries,...(Array.isArray(raw.excluded)?raw.excluded:[])]);
+    cache=fresh;
+    state.plan.item=fresh.query;
+  },'새 링크 '+count+'개 · 기존 비교표의 입력 내용은 유지했어요.');
+  set('check-note',fresh.entries.length?'':'이번 검색에서 표시할 매물을 찾지 못했어요.');
   return count;
 }
 $('upload').onchange=async e=>{
@@ -124,7 +130,8 @@ $('upload').onchange=async e=>{
     const raw=JSON.parse(await file.text());
     if (ended) return;
     if (raw.type==='dealmate-search-v1') {
-      acceptSearch(raw);
+      // An imported file cannot verify the current state of a marketplace.
+      acceptSearch({...raw,excluded:[],entries:raw.entries.map(e=>({...e,checkedAt:null,evidence:''}))});
       $('found-list').parentElement.scrollIntoView({block:'start'});
       return;
     }
@@ -140,17 +147,18 @@ $('sample').onclick=()=>replaceState({
   ].map(item=>({...item,status:'available'}))
 });
 
-let directory=null, running=false, nextTimer, stopAfter=false, busySearch=false;
+let directory=null, running=false, nextTimer, stopAfter=false, busySearch=false, checking=false;
 const note=text=>set('watch-note',text);
 async function localJSON(folder,name) {
   const file=await (await folder.getFileHandle(name)).getFile();
   if(file.size>100000) throw Error();
   return JSON.parse(await file.text());
 }
-async function connected(folder) {
+async function connected(folder,needsCheck=false) {
   if(folder.name!=='dealmate-link') throw Error();
   const agent=await localJSON(folder,'dealmate-agent.json');
   if(!Number.isFinite(agent.time) || Math.abs(Date.now()-agent.time)>15000 || !/^[a-f0-9-]{36}$/.test(agent.runId)) throw Error();
+  if(needsCheck && !agent.checks) throw Error();
   return agent.runId;
 }
 $('connect').onclick=async()=>{
@@ -161,6 +169,7 @@ $('connect').onclick=async()=>{
     if(ended) return;
     directory=folder;
     $('run').disabled=false;
+    renderFinds();
     note('PC 연결됨 · 검색을 시작하면 구독 사용량이 차감될 수 있어요.');
   } catch {note('검색 연결 창이 실행 중인지 확인하고 dealmate-link 폴더만 선택하세요.');}
 };
@@ -187,7 +196,7 @@ $('stop').onclick=()=>{
 };
 $('watch-form').onsubmit=async event=>{
   event.preventDefault();
-  if(ended || running || !directory) return;
+  if(ended || running || checking || !directory) return;
   const query=state.plan.item;
   if (!query || field('plan','item').value.trim()!==query) return note('먼저 찾는 물건을 입력하고 구매 조건을 적용하세요.');
   const auto=$('mode').value==='periodic';
@@ -198,9 +207,14 @@ $('watch-form').onsubmit=async event=>{
   controls(true);
   let used=0;
   async function tick(){
+    if(checking && !ended && !stopAfter){
+      nextTimer=setTimeout(tick,2000);
+      return;
+    }
     busySearch=true;
+    renderFinds();
     try {
-      if(ended || stopAfter || used>=limit || state.plan.item!==query) return controls(false);
+      if(ended || stopAfter || used>=limit || state.plan.item!==query || checking) return controls(false);
       const session=await (await fetch('/api/auth',{cache:'no-store'})).json();
       if(!session.user || session.provider || session.workspace!==true || !(session.expiresAt>Date.now())) return endSession();
       const runId=await connected(folder);
@@ -214,7 +228,7 @@ $('watch-form').onsubmit=async event=>{
       used++;
       note('검색 중 · '+used+' / '+limit+'회');
       let raw;
-      const deadline=Date.now()+270000;
+      const deadline=Date.now()+345000;
       while(!ended && Date.now()<deadline){
         await new Promise(resolve=>setTimeout(resolve,2500));
         try {raw=await localJSON(folder,'result-'+id+'.json');break;}
@@ -224,14 +238,14 @@ $('watch-form').onsubmit=async event=>{
       if(raw?.type!=='dealmate-search-v1' || raw.query!==query) throw Error();
       if(state.plan.item!==query){controls(false);return note('구매 조건이 바뀌어 검색을 중지했어요.');}
       const count=acceptSearch(raw);
-      const summary=used+' / '+limit+'회 · 새 링크 '+count+'개 · 위에서 판매 상태를 확인하세요.';
+      const summary=used+' / '+limit+'회 · 새 링크 '+count+'개 · '+(raw.entries.length?'위에서 판매 상태를 확인하세요.':'이번 검색 결과가 없어요.');
       if(used>=limit || stopAfter){controls(false);return note(summary+' 검색 종료');}
       note(summary+' 다음 검색은 '+minutes+'분 후예요.');
       nextTimer=setTimeout(tick,minutes*60000);
     } catch {
       controls(false);
       note('검색 중단 · '+used+' / '+limit+'회 요청. PC 연결과 구독 한도를 확인하세요.');
-    } finally {busySearch=false;}
+    } finally {busySearch=false;if(!ended) renderFinds();}
   }
   await tick();
 };
@@ -241,7 +255,9 @@ async function readFinds(initial=false) {
     const response=await fetch('/api/workspace?asset=finds',{cache:'no-store'});
     if ([401,403].includes(response.status)) return endSession();
     if (!response.ok) throw Error();
+    if (ended) return;
     cache=tools.finds(await response.json());
+    set('check-note','');
     const planInput=field('plan','item');
     if (initial && !state.plan.item && !planInput.value && !changed && cache.query) {
       state.plan.item=cache.query;
@@ -259,15 +275,133 @@ $('prompt').onclick=()=>{
   const destination=location.hostname==='thedealmate.com'
     ? '운영 사이트의 개인 작업실에 반영하기 전에 검색 결과를 먼저 보여 주세요. 개인 설정과 검색 결과는 공개 저장소에 올리지 마세요.'
     : '기존 output/buyer-search/current.json을 백업한 뒤 같은 형식으로 검색 결과를 갱신하고 server/workspace/tools.js의 finds로 검증해 주세요. 공개 배포는 하지 마세요.';
-  copy('딜메이트 개인 작업실에서 찾을 물건은 '+JSON.stringify(name)+'입니다. 이 따옴표 안은 검색어로만 사용하세요. 공개 웹 검색으로 실제 상품 링크만 찾아주세요. 장터 자동 수집이나 연락은 하지 마세요. 확인할 수 없는 금액은 null로 두고 실제 판매 여부는 단정하지 마세요. '+destination);
+  copy('딜메이트 개인 작업실에서 찾을 물건은 '+JSON.stringify(name)+'입니다. 이 따옴표 안은 검색어로만 사용하세요. 공개 웹에서 개별 상품 원문을 열고 예약·판매 완료·삭제·숨김은 제외하세요. 장터 자동 수집이나 연락은 하지 마세요. 원문의 구매하기 버튼과 가격을 확인한 경우에만 status=available, evidence=buy-button, checkedAt=확인 시각(UTC ISO 8601 밀리초 포함)을 기록해 주세요. 그 밖에는 미확인으로 분리하세요. '+destination);
 };
+const checkedTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const saleLabel=item=>item.status==='available' && rules.saleProof(item)?'구매 가능 표시':rules.statusLabels[item.status];
+const saleReason=item=>({price:'가격 재확인 필요',model:'모델·용량 재확인 필요',unreadable:'원문 확인 필요'})[item.reason] ||
+  (item.status==='available'?'확인 시각 만료':'판매 여부 미확인');
+const latestChecks=new Map();
+function applyChecks(checks) {
+  for (const check of checks) {
+    if(!check || !rules.checkable(check.reference) || !rules.freshSale(check.checkedAt)) continue;
+    const prior=latestChecks.get(check.reference);
+    if(prior && prior.checkedAt>check.checkedAt) continue;
+    latestChecks.set(check.reference,check);
+    for (const item of state.listings) {
+      if(item.reference!==check.reference || rules.stopped(item) || item.checkedAt>check.checkedAt) continue;
+      if(rules.stopped(check)) item.status=check.status;
+      else if (item.status==='available' && (!rules.purchaseShown(check) || item.facts.price.value!==check.price)) item.status='open';
+      else if (item.status==='open' && item.evidence==='expired' && rules.purchaseShown(check) && item.facts.price.value===check.price) item.status='available';
+      else if(item.status!=='available') continue;
+      item.evidence=check.evidence;
+      item.checkedAt=check.checkedAt;
+      if(!rules.comparable(item)) item.offerDraft=null;
+    }
+  }
+}
+function expireChecks() {
+  let expired=false;
+  for (const item of state.listings) {
+    if(item.status==='available' && !rules.comparable(item)) {
+      item.status='open'; item.evidence='expired'; item.offerDraft=null; expired=true;
+    }
+  }
+  return expired;
+}
+function currentHit(hit) {
+  const last=latestChecks.get(hit.reference);
+  if(!last || last.checkedAt<hit.checkedAt) return hit;
+  if(rules.stopped(last)) return {...hit,status:last.status};
+  if(last.price!==hit.price) return {...hit,status:'open',evidence:'',reason:'price',checkedAt:last.checkedAt};
+  return {...hit,status:last.status,checkedAt:last.checkedAt,evidence:last.evidence,reason:last.reason};
+}
+function autoCandidate(hit) {
+  const item=tools.listing({...hit,title:[hit.model,hit.storage,hit.market].filter(Boolean).join(' · ')});
+  return {...item,status:'available',checkedAt:hit.checkedAt,evidence:hit.evidence};
+}
+let visibleHits=[];
+async function recheck(hits,compare=false) {
+  if (ended || checking || busySearch || !hits.length) return;
+  if (!directory) {
+    await $('connect').onclick();
+    if(ended) return;
+    if(!directory) return set('check-note','PC를 연결하거나 각 매물의 원문에서 직접 확인하세요.');
+  }
+  const selected=hits.filter(h=>rules.checkable(h.reference) && h.price>0).slice(0,3);
+  if(!selected.length) return set('check-note','이 매물은 원문에서 직접 확인하세요.');
+  const startCache=cache, folder=directory;
+  checking=true;
+  $('run').disabled=$('connect').disabled=$('refresh').disabled=true;
+  set('check-note','장터 원문 '+selected.length+'건 확인 중…');
+  renderFinds();
+  try {
+    const session=await (await fetch('/api/auth',{cache:'no-store'})).json();
+    if(!session.user || session.provider || session.workspace!==true || !(session.expiresAt>Date.now())) return endSession();
+    const runId=await connected(folder,true);
+    const id=crypto.randomUUID(), time=Date.now();
+    const items=selected.map(({reference,price,model,storage})=>({reference,price,model,storage}));
+    const handle=await folder.getFileHandle('check-'+id+'.json',{create:true});
+    const stream=await handle.createWritable();
+    if(ended){await stream.abort();return;}
+    await stream.write(JSON.stringify({runId,time,items}));
+    await stream.close();
+    let raw;
+    while(!ended && Date.now()-time<95000) {
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      try {raw=await localJSON(folder,'result-'+id+'.json');break;}
+      catch(e){if(e.name!=='NotFoundError' && e.name!=='SyntaxError') throw e;}
+    }
+    if(ended) return;
+    if(cache!==startCache) return set('check-note','목록이 바뀌어 다시 확인해야 해요.');
+    if(raw?.type!=='dealmate-check-v1' || !Array.isArray(raw.checks) || raw.checks.length!==items.length) throw Error();
+    const checks=selected.map((hit,i)=>{
+      const c=raw.checks[i];
+      if(c.reference!==hit.reference || !rules.freshSale(c.checkedAt) || Date.parse(c.checkedAt)<time ||
+        !['available','open','reserved','sold','deleted','hidden'].includes(c.status)) throw Error();
+      return {...hit,status:c.status,checkedAt:c.checkedAt,evidence:c.evidence,reason:c.reason};
+    });
+    const ready=checks.filter(c=>rules.purchaseShown(c)), removed=checks.filter(rules.stopped);
+    const candidate=compare && ready.length===1 && state.listings.length<model.MAX_LISTINGS &&
+      !state.listings.some(i=>i.reference===ready[0].reference) && !document.querySelector('dialog[open]') ? autoCandidate(ready[0]):null;
+    const change=()=>{
+      applyChecks(checks);
+      if(candidate) {active=state.listings.length;state.listings.push(candidate);}
+    };
+    if(candidate || checks.some(c=>state.listings.some(i=>i.reference===c.reference))) commit(change);
+    else change();
+    const summary='구매 가능 표시 '+ready.length+'건 · 제외 '+removed.length+'건 · 확인 필요 '+(checks.length-ready.length-removed.length)+'건';
+    set('check-note',summary+(removed.length?' ('+removed.map(c=>rules.statusLabels[c.status]).join(', ')+')':''));
+    if(candidate) {
+      toast('방금 원문을 확인하고 비교표에 담았어요.');
+      $('filled').parentElement.scrollIntoView({block:'start'});
+    }
+  } catch {
+    if(!ended) {
+      set('check-note','PC에서 다시 확인하지 못했어요. 비교에 추가하지 않았어요. 연결 상태를 확인하거나 원문을 직접 열어 보세요.');
+      applyChecks(selected.map(hit=>({...hit,status:'open',evidence:'',reason:'unreadable',checkedAt:new Date().toISOString()})));
+      render();
+    }
+  } finally {
+    checking=false;
+    if(!ended){
+      $('run').disabled=running || !directory;
+      $('connect').disabled=running;
+      $('refresh').disabled=false;
+      renderFinds();
+    }
+  }
+}
+$('recheck').onclick=()=>recheck(visibleHits);
 const simple = t=>t.toLowerCase().replaceAll('갤럭시','').replaceAll('삼성','').replaceAll('울트라','ultra').replaceAll('기가','gb').replace(/\s/g,'');
 function renderFinds() {
   const name=state.plan.item;
-  const list=$('found-list'), filters=$('filters');
-  list.replaceChildren(); filters.replaceChildren();
+  const list=$('found-list'), filters=$('filters'), pending=$('unverified-list');
+  list.replaceChildren(); pending.replaceChildren(); filters.replaceChildren();
   const queries=name.split(/또는|,|\/|\sor\s/i).map(s=>s.trim()).filter(Boolean);
-  const results=cache.entries.filter(e=>name===cache.query || !queries.length || queries.some(t=>simple(e.model+e.storage).includes(simple(t))));
+  const results=cache.entries.map(currentHit).filter(e=>!rules.stopped(e) &&
+    !state.listings.some(item=>item.reference===e.reference && rules.stopped(item)) &&
+    (name===cache.query || !queries.length || queries.some(t=>simple(e.model+e.storage).includes(simple(t)))));
   const models=[...new Set(results.map(e=>e.model))];
   if (filter && !models.includes(filter)) filter='';
   const links=$('links');
@@ -285,10 +419,18 @@ function renderFinds() {
     }
   }
   const hits=results.filter(r=>!filter||r.model===filter).sort((a,b)=>(a.price??Infinity)-(b.price??Infinity));
-  set('result-count',hits.length+'개');
-  set('found-note',hits.length ? cache.date+' 웹 검색 결과 · 새로 발견은 직전 목록에 없던 링크예요. 등록 시각은 원문에서 확인하세요.' : '현재 저장된 검색 결과에 맞는 후보가 없어요. 다른 검색을 요청하거나 매물을 직접 추가하세요.');
+  visibleHits=hits;
+  const ready=hits.filter(e=>rules.purchaseShown(e)).length;
+  set('result-count',ready+'개');
+  $('recheck').disabled=checking || busySearch || !hits.length;
+  $('recheck').textContent=checking?'확인 중…':hits.length>3?'앞 3건 다시 확인':'원문 다시 확인';
+  set('found-note',hits.length ? '한국 시간 기준 · 확인 후 1시간이 지나면 ‘확인 필요’로 옮겨요.' : '현재 조건에 맞는 후보가 없어요. 새 매물을 검색하거나 직접 추가하세요.');
+  set('unverified-count','확인 필요 '+(hits.length-ready)+'개 · 비교에서 제외');
+  display('unverified',ready<hits.length);
+  if (!ready && hits.length) $('unverified').open=true;
   $('research').open=!hits.length;
   for (const e of hits) {
+    const shown=rules.purchaseShown(e);
     const card=el('article',null,'hit');
     const top=el('div',null,'hit-top');
     const icon=el('span',null,'item-icon');
@@ -301,15 +443,28 @@ function renderFinds() {
     const amount=el('strong',money(e.price));
     const bottom=el('div',null,'row');
     const pos=state.listings.findIndex(l=>l.reference===e.reference);
-    const add=button(pos<0?'상태 확인':rules.statusLabels[state.listings[pos].status],()=>{
+    const canCheck=window.showDirectoryPicker && rules.checkable(e.reference) && e.price>0 && !e.reason;
+    const add=button(pos<0?(canCheck?'재확인 후 비교':'직접 확인') : saleLabel(state.listings[pos]),()=>{
       if (pos>=0) return editItem(pos);
+      if (canCheck) return recheck([e],true);
       editItem(-1,e);
-    },'sub');
-    if (pos<0 && state.listings.length>=model.MAX_LISTINGS) add.disabled=true;
+    },shown?'primary':'sub');
+    add.disabled=checking || (pos<0 && (state.listings.length>=model.MAX_LISTINGS || (canCheck && busySearch)));
     bottom.append(link('원문 확인',e.reference),add);
-    if(pos<0) card.append(el('small',(e.isNew?'새로 발견 · ':'')+'판매 여부 미확인','warn'));
+    if (canCheck && pos<0) {
+      const manual=button('상태 직접 입력',()=>editItem(-1,e),'enter-sale');
+      manual.disabled=add.disabled;
+      bottom.append(manual);
+    }
+    const stamp=el('div',null,'stamp');
+    stamp.append(el('small',(e.isNew?'새로 발견 · ':'')+(shown?(e.evidence==='offer'?'구매·재고 표시':'구매하기 표시'):saleReason(e)),shown?'badge':'warn'));
+    if(e.checkedAt) {
+      const at=el('time',checkedTime(e.checkedAt));
+      at.dateTime=e.checkedAt; stamp.append(at);
+    }
+    card.append(stamp);
     card.append(top,amount,el('small',over?'확인된 금액이 예산 초과':e.shipping===null?'배송비 미확인':e.shipping===0?'무료배송 표기':'배송비 '+money(e.shipping),over?'warn':''),el('p',e.tip,'hint'),bottom);
-    list.append(card);
+    (shown?list:pending).append(card);
   }
 }
 
@@ -319,11 +474,11 @@ function editItem(index=-1, hit=null) {
   const item=state.listings[index];
   staged=hit??item;
   $('listing-form').reset();
-  field('listing-form','sale').value=['available','reserved','sold'].includes(item?.status)?item.status:'open';
+  field('listing-form','sale').value=item && !rules.saleProof(item) && ['available','reserved','sold'].includes(item.status)?item.status:'open';
   field('listing-form','reference').oninput=()=>{field('listing-form','sale').value='open';};
   set('listing-title',item?'매물 수정':hit?'검색 정보 확인':'매물 추가');
   set('item-error','');
-  set('explain',hit ? hit.tip+' 검색 당시의 가격이에요. 원문과 다르면 수정해 주세요.' : '개인정보는 빼 주세요. 링크만 넣으면 주소만 보관해요.');
+  set('explain',hit ? hit.tip+' 원문에서 현재 가격과 판매 상태를 확인하고 선택하세요.' : '개인정보는 빼 주세요. 링크만 넣으면 주소만 보관해요.');
   if (staged?.reference) $('explain').append(' ',link('원문 열기',staged.reference));
   const initial=item ? {...item,...Object.fromEntries(Object.entries(item.facts).map(([k,f])=>[k,f.value]))} :
     hit ? {...hit,title:[hit.model,hit.storage,hit.market].filter(Boolean).join(' · ')} : {};
@@ -358,6 +513,7 @@ $('listing-form').onsubmit=event=>{
     if (entry.reference && state.listings.some((it,i)=>i!==indexToEdit && it.reference===entry.reference)) throw new Error('이미 담은 링크예요.');
     const item=tools.listing({...entry, sample:!!old?.sample,tip:same?staged.tip:'',ask:same?staged.ask:'',found:same?staged.found:''},old);
     item.status=rules.saleWarning([entry.title,entry.text,entry.condition].join(' ')) || entry.sale || 'open';
+    if(item.status!=='open') {item.checkedAt=new Date().toISOString();item.evidence='manual';}
     if (!old && state.listings.length>=model.MAX_LISTINGS) throw new Error('비교는 3개까지 가능해요.');
     $('listing').close();
     commit(()=>{
@@ -393,7 +549,8 @@ function renderTable(all) {
   all.forEach(({item},i)=>{
     const head=el('th');
     head.scope='col';
-    head.append(el('small',String.fromCharCode(65+i)+' · '+rules.statusLabels[item.status]),el('h3',item.title));
+    head.append(el('small',String.fromCharCode(65+i)+' · '+saleLabel(item)),el('h3',item.title));
+    if(item.checkedAt) head.append(el('small',checkedTime(item.checkedAt)+' 확인'));
     const actions=el('div',null,'mini');
     if (item.reference) actions.append(link('원문',item.reference));
     const index=state.listings.indexOf(item);
@@ -471,7 +628,7 @@ function renderChat() {
     b.setAttribute('aria-pressed',String(r.pending.some(q=>q[0]===k)));
     return b;
   }));
-  set('pending',blocked?'예약 중·판매 완료·보류 매물은 문의와 협상을 중단해요.':[
+  set('pending',blocked?'예약·판매 완료·숨김·삭제·보류 매물은 문의와 협상을 중단해요.':[
     item.tip, r.mismatch?'거래 방법이 조건과 달라요.':'',
     item.draft!==null?'직접 수정한 문구예요. 항목을 바꾸면 문구를 다시 만들어요.':
       r.qs.length ? '궁금한 항목을 골라 보세요. '+r.pending.length+'개 선택 / '+r.qs.length+'개 미확인' : '기본 항목을 모두 확인했어요. 원문과 실물을 대조해 주세요.',
@@ -490,7 +647,12 @@ function renderChat() {
   draftEdit='';
 }
 $('status').replaceChildren(...Object.entries(rules.statusLabels).map(([k,v])=>new Option(v,k)));
-$('status').onchange=()=>commit(()=>{current().status=$('status').value;current().offerDraft=null;});
+$('status').onchange=()=>commit(()=>{
+  current().status=$('status').value;
+  current().checkedAt=new Date().toISOString();
+  current().evidence='manual';
+  current().offerDraft=null;
+});
 $('copy').onclick=()=>copy($('draft').value);
 $('copy-report').onclick=()=>copy(reportText(rows()));
 $('copy-offer').onclick=()=>{
@@ -561,7 +723,7 @@ function endSession() {
   ended=true; sessionCheck++; stopAfter=true;clearTimeout(nextTimer);directory=null;
   lock(); clearTimeout(expiresTimer);
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
-  changed=false; state=empty();revisions=[];cache={entries:[]};staged=null;
+  changed=false; state=empty();revisions=[];cache={entries:[]};staged=null;latestChecks.clear();visibleHits=[];
   $('room').replaceChildren();
   display('retry',false);
   set('notice','사용할 수 있는 로그인이 없어요. 홈페이지에서 허용된 Google 계정으로 다시 로그인해 주세요.');
@@ -582,6 +744,8 @@ async function checkSession() {
     display('room',true);display('lock',false);display('retry',false);
     document.documentElement.classList.remove('locked');
     if (!loaded) {loaded=true;updatePlan();render();await readFinds(true);}
+    else if(expireChecks()) render();
+    else if(visibleHits.filter(h=>rules.purchaseShown(h)).length!==$('found-list').childElementCount) renderFinds();
   } catch {
     if (serial!==sessionCheck || ended) return;
     lock();set('notice','연결을 확인한 뒤 다시 시도해 주세요.'); display('retry',true);

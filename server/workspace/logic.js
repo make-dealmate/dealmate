@@ -65,14 +65,35 @@ export function extract(text) {
 }
 
 export const isDevice = title => /갤럭시|아이폰|카메라|디카|노트북|맥북|스마트폰|휴대폰|태블릿|아이패드|이어폰|에어팟|배터리|헤드폰|워치|스위치|폰\b|laptop|iphone|ipad|camera|galaxy/i.test(title);
-export const statusLabels = { open:'미확인', available:'판매 중 확인', reserved:'예약 중', sold:'판매 완료', waiting:'답변 대기', held:'보류', chosen:'최종 후보' };
-export function comparable(item) {
-  return item.status === 'available';
+export const statusLabels = { open:'미확인', available:'판매 중 확인', reserved:'예약 중', sold:'판매 완료', hidden:'숨김', deleted:'삭제', waiting:'답변 대기', held:'보류', chosen:'최종 후보' };
+export const saleLifetime = 60 * 60 * 1000;
+export function saleTime(value) {
+  if (typeof value!=='string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)) return null;
+  const t=Date.parse(value);
+  return Number.isFinite(t) && new Date(t).toISOString()===value ? t : null;
 }
-export const stopped = item => ['reserved','sold','held'].includes(item.status);
+export function freshSale(value, now=Date.now()) {
+  const t=saleTime(value);
+  return t!==null && t<=now && now-t<saleLifetime;
+}
+export const checkable = url => typeof url==='string' && /^https:\/\/(?:m\.bunjang\.co\.kr\/products|web\.joongna\.com\/product)\/[0-9]{1,16}\/?$/.test(url);
+export function saleProof(row) {
+  return checkable(row.reference) && (row.evidence==='buy-button' ||
+    (row.evidence==='offer' && row.reference.startsWith('https://web.joongna.com/')));
+}
+export function purchaseShown(row, now=Date.now()) {
+  return row.status==='available' && saleProof(row) &&
+    Number.isSafeInteger(row.price) && row.price>0 && freshSale(row.checkedAt,now);
+}
+export function comparable(item) {
+  return item.status === 'available' && (!item.checkedAt || freshSale(item.checkedAt));
+}
+export const stopped = item => ['reserved','sold','held','hidden','deleted'].includes(item.status);
 export function saleWarning(text) {
-  if (/판매\s*완료|거래\s*(?:완료|종료)|이미\s*팔렸|판매\s*종료|품절|판매\s*중지/.test(text)) return 'sold';
-  if (/예약\s*(?:중|완료|됐|되었|잡혔)|거래\s*예약/.test(text)) return 'reserved';
+  if (/숨겨진\s*상품|숨김|비공개\s*상품/.test(text)) return 'hidden';
+  if (/삭제된\s*상품|상품이?\s*삭제|게시글이?\s*삭제|^삭제$/.test(text)) return 'deleted';
+  if (/판매\s*완료|거래\s*(?:완료|종료)|이미\s*팔렸|판매\s*종료|품절|판매\s*중지|구매\s*불가|SOLD\s*OUT/i.test(text)) return 'sold';
+  if (/예약\s*(?:중|완료|됐|되었|잡혔)|거래\s*예약|거래\s*중|^예약$/.test(text)) return 'reserved';
   return '';
 }
 export function collectQuestions(item, plan, base) {

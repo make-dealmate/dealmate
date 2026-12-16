@@ -46,11 +46,13 @@
         </aside>
         <div class="stack">
           <section class="card finds">
-            <div class="row"><h2>판매 상태 확인 <small id="result-count"></small></h2><button class="sub" id="refresh">검색 결과 다시 읽기</button></div>
-            <p class="hint">원문이나 판매자 답변으로 판매 중임을 확인한 매물만 비교하세요. 예약 중·판매 완료·미확인은 비교와 가격 제안에서 제외해요.</p>
+            <div class="row"><h2>구매 가능 표시 <small id="result-count"></small></h2><div class="mini"><button id="refresh">기본 목록 보기</button><button class="sub" id="recheck">원문 다시 확인</button></div></div>
+            <p class="hint">장터에 ‘구매하기’가 표시된 매물이에요. 실제 재고는 판매자에게 확인하세요.</p>
             <p class="hint" id="found-note"></p>
             <div id="filters"></div>
             <div id="found-list"></div>
+            <p class="hint" id="check-note" role="status"></p>
+            <details id="unverified" hidden><summary id="unverified-count"></summary><div id="unverified-list"></div></details>
             <details id="research"><summary>다른 물건도 AI로 찾기</summary>
               <p>PC에서 ‘딜메이트 매물 검색’을 실행해 원하는 물건을 입력하세요. 위의 ‘불러오기’로 Hermes 검색 파일을 열면 기존 비교표를 유지하며 새 링크를 표시해요.</p>
               <p>Codex에서 찾으려면 물건 이름을 입력하고 조건을 적용한 뒤 아래 요청을 딜메이트 프로젝트 대화에 붙여 넣으세요.</p>

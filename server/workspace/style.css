@@ -75,7 +75,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);margin:0
 button[aria-pressed=true],#filters button[aria-pressed=true],#candidates button[aria-pressed=true]{color:white;background:var(--primary);border-color:var(--primary)}
 #topics button[aria-pressed=true]{background:var(--pale);color:#1841c9;border-color:#bdcdff}
 #topics button[aria-pressed=true]:before{content:"✓"}
-#found-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}
+#found-list,#unverified-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}
+#unverified{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+#check-note:not(:empty){margin-top:14px;color:#2149d5}
+.finds .mini{flex-wrap:wrap;gap:4px}
+.hit .stamp{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin-bottom:12px}
+.hit .stamp .badge{font-size:11px;padding:3px 8px}
+.hit .stamp time{font-size:11px;color:var(--copy);font-variant-numeric:tabular-nums}
+.hit .row .primary{font-size:12px}
+.hit .row .enter-sale{width:100%;font-size:12px;min-height:28px;padding:4px 8px;color:var(--copy)}
 .hit{padding:16px;border:1px solid var(--line);border-radius:15px;display:flex;flex-direction:column;align-items:flex-start}
 .hit:hover{border-color:#b5c6fa}
 .hit-top{gap:10px}
@@ -131,7 +139,7 @@ dialog::backdrop{background:#141d3c77;backdrop-filter:blur(3px)}
 #toast:not(:empty){position:fixed;z-index:50;bottom:24px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;border-radius:15px;padding:13px 20px;background:#18233f;color:white;box-shadow:0 6px 24px #16255522;font-size:14px;pointer-events:none}
 @media(max-width:1120px){
   .wrap{width:calc(100% - 38px)}.board{grid-template-columns:280px minmax(0,1fr);gap:16px}.card{padding:19px}
-  #found-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #found-list,#unverified-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:780px){
   .wrap{width:calc(100% - 28px)}.bar{flex-wrap:wrap;padding:13px 0 8px;gap:8px}
@@ -148,7 +156,7 @@ dialog::backdrop{background:#141d3c77;backdrop-filter:blur(3px)}
   nav a{margin-left:0}
   h2{font-size:17px;gap:5px}
   .row{gap:8px}.row button{font-size:12px;padding:8px 10px}
-  #found-list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 0 6px}
+  #found-list,#unverified-list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 0 6px}
   .hit{min-width:88%;scroll-snap-align:start}.hit-top{gap:12px}
   .trio{grid-template-columns:1fr 1fr}.trio label:first-child{grid-column:1/-1}
   .actions button{font-size:12px}.badge{font-size:11px}

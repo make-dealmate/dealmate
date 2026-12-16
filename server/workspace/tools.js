@@ -58,6 +58,8 @@ export function createTools(model, rules) {
       if (k === 'status') {
           if (!['available','reserved','sold','held'].includes(data.availability)) throw new Error('판매 여부를 선택해 주세요.');
         next.status = data.availability;
+        next.checkedAt = new Date().toISOString();
+        next.evidence = 'seller';
         applied = statusLabels[next.status];
       } else {
         const value = prices.includes(k) ? won(data.value) : bounded(data.value);
@@ -75,6 +77,8 @@ export function createTools(model, rules) {
     const blocked=rules.saleWarning(text);
     if (blocked) {
       next.status=blocked;
+      next.checkedAt=new Date().toISOString();
+      next.evidence='seller';
       next.offerDraft=null;
       if (k==='status' && data.apply) applied=statusLabels[blocked];
     }
@@ -92,7 +96,7 @@ export function createTools(model, rules) {
       const action = blocked ? '추가 연락 중단' : mismatch ? '선호 거래 방식과 달라요.' :
         budget.type==='warn' ? '예산 초과 · 거래 조건 재검토' :
         missing.length ? '확인 필요 · '+missing.join(', ') : '원문과 실물을 대조하고 직접 결정하세요.';
-      return [(item.sample?'[가상 예시] ':'')+item.title+' · '+statusLabels[item.status],
+      return [(item.sample?'[가상 예시] ':'')+item.title+' · '+(rules.saleProof(item)?'구매 가능 표시':statusLabels[item.status]),
         '총액 '+cost+' / '+budget.text, facts.join(' · '),
         total.complete ? '' : '빠진 비용 · '+total.missing.join(', '),
         deal.target ? '제안 예정 '+money(deal.target)+' / '+deal.note : item.declined?'가격 조정 중단':'',
@@ -125,11 +129,19 @@ export function createTools(model, rules) {
     if (!Array.isArray(input.entries) || input.entries.length>40) throw new Error('검색 결과를 확인할 수 없어요.');
     const date = bounded(input.date,10);
     if (input.entries.length && !/^\d{4}-\d\d-\d\d$/.test(date)) throw new Error('검색일을 확인해 주세요.');
-    const seen=new Set();
+    const blocked=new Set();
     const entries = [];
     for (const row of input.entries) {
-      if (!row || rules.stopped(row) || rules.saleWarning([row.status,row.condition,row.model].join(' '))) continue;
-      const ref=model.safeReference(row.reference);
+      if (!row) continue;
+      const ref=model.safeReference(row.reference).replace(/\/$/,'');
+      if (rules.stopped(row) || ['soldout','removed','unavailable','outofstock'].includes(row.status?.toLowerCase?.()) ||
+        [row.status,row.condition,row.model,row.tip,row.evidence].some(v=>rules.saleWarning(String(v??'').trim()))) blocked.add(ref);
+    }
+    const seen=new Set();
+    for (const row of input.entries) {
+      if (!row) continue;
+      const ref=model.safeReference(row.reference).replace(/\/$/,'');
+      if (blocked.has(ref)) continue;
       if (!ref || seen.has(ref)) continue;
       const url=new URL(ref);
       if (url.search || url.hash || url.port) continue;
@@ -138,8 +150,16 @@ export function createTools(model, rules) {
       const name=bounded(row.model,65);
       if (!name) continue;
       seen.add(ref);
-      entries.push({model:name,storage:bounded(row.storage,25),price:won(row.price),shipping:won(row.shipping),
-        reference:ref, tip:bounded(row.tip), ask:bounded(row.ask), market, found:date, device:isDevice(name)});
+      const hit={model:name,storage:bounded(row.storage,25),price:won(row.price),shipping:won(row.shipping),
+        reference:ref, tip:bounded(row.tip), ask:bounded(row.ask), market, found:date, device:isDevice(name)};
+      const time=rules.saleTime(row.checkedAt);
+      hit.checkedAt=time!==null && time<=Date.now()?row.checkedAt:null;
+      const offered=hit.checkedAt && ['available','판매중','판매 중'].includes(row.status) &&
+        rules.saleProof(row) && hit.price>0;
+      hit.evidence=offered?row.evidence:'';
+      hit.reason=['price','model','unreadable'].includes(row.reason)?row.reason:'';
+      hit.status=offered?'available':'open';
+      entries.push(hit);
     }
     return {date, query:bounded(input.query,100), entries};
   }

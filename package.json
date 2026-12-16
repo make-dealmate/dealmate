@@ -10,5 +10,8 @@
   },
   "dependencies": {
     "google-auth-library": "11.2.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
   }
 }
