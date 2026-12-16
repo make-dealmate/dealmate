@@ -48,6 +48,61 @@ document.querySelectorAll('.presentation-script [data-start]').forEach(button =>
   });
 });
 
+function setupCameraQuestions() {
+  const text = document.getElementById('question-text');
+  const copy = document.getElementById('copy-question');
+  if (!text || !copy) return;
+
+  const label = copy.querySelector('span');
+  const feedback = document.getElementById('question-feedback');
+  const buttons = document.querySelectorAll('.question-options [data-topic]');
+  const initialLabel = label.textContent;
+  const initialNote = feedback.textContent;
+  const phrases = {
+    kit: text.textContent,
+    battery: '안녕하세요! 배터리를 완전히 충전하면 보통 사진을 몇 장 정도 찍을 수 있나요?',
+    condition: '안녕하세요! 전원을 켜고 줌과 플래시를 사용해 사진을 찍는 모습을 짧은 영상으로 보여 주실 수 있나요?'
+  };
+  let resetTimer;
+  let version = 0;
+
+  function resetFeedback() {
+    clearTimeout(resetTimer);
+    label.textContent = initialLabel;
+    feedback.textContent = initialNote;
+  }
+
+  buttons.forEach(button => button.addEventListener('click', () => {
+    version++;
+    resetFeedback();
+    buttons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+    text.textContent = phrases[button.dataset.topic];
+  }));
+
+  copy.addEventListener('click', async () => {
+    // Clipboard permission can resolve after the visitor selects a different question.
+    const request = ++version;
+    resetFeedback();
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      if (request !== version) return;
+      label.textContent = '복사 완료';
+      feedback.textContent = '장터 채팅창에 붙여넣어 보세요.';
+      resetTimer = setTimeout(resetFeedback, 3200);
+    } catch {
+      if (request !== version) return;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      feedback.textContent = '선택된 질문을 직접 복사해 주세요.';
+    }
+  });
+}
+
+setupCameraQuestions();
+
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function selectStep(selectedTab, moveFocus = false) {
   tabs.forEach(tab => {
